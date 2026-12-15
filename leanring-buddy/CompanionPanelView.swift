@@ -120,7 +120,7 @@ struct CompanionPanelView: View {
     private var permissionsCopySection: some View {
         if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Hold Control+Option and say what to do.")
+                Text("Hold \(shortcutChoice.displayText) and say what to do.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(DS.Colors.textSecondary)
                 Text("It starts while you're still talking. Double-tap Esc to stop.")
@@ -698,6 +698,7 @@ struct CompanionPanelView: View {
     // MARK: - jevdrive
 
     @State private var typedRequest: String = ""
+    @State private var shortcutChoice: BuddyPushToTalkShortcut.ShortcutOption = BuddyPushToTalkShortcut.currentShortcutOption
 
     private var engineStatusLine: (text: String, ok: Bool) {
         switch companionManager.engineState {
@@ -738,6 +739,23 @@ struct CompanionPanelView: View {
                     .font(.system(size: 11))
                     .foregroundColor(DS.Colors.textTertiary)
                     .lineLimit(3)
+            }
+
+            HStack(spacing: 6) {
+                Text("Push to talk")
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+                Spacer()
+                Picker("", selection: $shortcutChoice) {
+                    ForEach(BuddyPushToTalkShortcut.ShortcutOption.allCases, id: \.self) { option in
+                        Text(option.displayText).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 170)
+                .onChange(of: shortcutChoice) { newValue in
+                    UserDefaults.standard.set(newValue.rawValue, forKey: "pushToTalkShortcut")
+                }
             }
 
             HStack(spacing: 6) {

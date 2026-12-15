@@ -14,12 +14,12 @@ import Foundation
 import Speech
 
 enum BuddyPushToTalkShortcut {
-    enum ShortcutOption {
-        case shiftFunction
-        case controlOption
-        case shiftControl
-        case controlOptionSpace
-        case shiftControlSpace
+    enum ShortcutOption: String, CaseIterable {
+        case shiftFunction = "shift+fn"
+        case controlOption = "ctrl+option"
+        case shiftControl = "shift+control"
+        case controlOptionSpace = "ctrl+option+space"
+        case shiftControlSpace = "shift+control+space"
 
         var displayText: String {
             switch self {
@@ -92,10 +92,14 @@ enum BuddyPushToTalkShortcut {
         case keyUp
     }
 
-    static let currentShortcutOption: ShortcutOption = .controlOption
+    /// Chosen in the panel (UserDefaults "pushToTalkShortcut"). Default shift + control: ctrl + option
+    /// is often taken by other voice apps.
+    static var currentShortcutOption: ShortcutOption {
+        UserDefaults.standard.string(forKey: "pushToTalkShortcut").flatMap(ShortcutOption.init(rawValue:)) ?? .shiftControl
+    }
     static let pushToTalkKeyCode: UInt16 = 49 // Space
-    static let pushToTalkDisplayText = currentShortcutOption.displayText
-    static let pushToTalkTooltipText = "push to talk (\(pushToTalkDisplayText))"
+    static var pushToTalkDisplayText: String { currentShortcutOption.displayText }
+    static var pushToTalkTooltipText: String { "push to talk (\(pushToTalkDisplayText))" }
 
     static func shortcutTransition(
         for event: NSEvent,
