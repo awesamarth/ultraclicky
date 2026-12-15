@@ -521,7 +521,12 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             keyterms: buildTranscriptionKeyterms(),
             onTranscriptUpdate: { [weak self] transcriptText in
                 Task { @MainActor in
-                    self?.latestRecognizedText = transcriptText
+                    guard let self else { return }
+                    self.latestRecognizedText = transcriptText
+                    // Live partial transcript to the caller (jevdrive acts while the user talks).
+                    if !self.hasFinishedCurrentDictationSession {
+                        self.draftCallbacks?.updateDraftText(transcriptText)
+                    }
                 }
             },
             onFinalTranscriptReady: { [weak self] transcriptText in

@@ -1,0 +1,155 @@
+//
+//  JevdriveEngine.swift
+//  leanring-buddy
+//
+//  The hands: runs `jevdrive voice` (https://github.com/awesamarth/jevdrive) as a child process and
+//  talks to it in JSON lines over stdin/stdout. Clicky streams the live transcript in; jevdrive plans
+//  commands while you talk (any model) and does them (TypeSafe Jev picks each click, Cua Driver acts),
+//  sending back an event per command and per click, with where on screen each click lands.
+//
+//  Stdio rather than a local port, so nothing else on the Mac (no web page) can drive it.
+//
+
+import Combine
+import Foundation
+
+@MainActor
+final class JevdriveEngine: ObservableObject {
+    enum State: Equatable {
+        case stopped
+        case starting
+        case ready(brain: String)
+        case failed(String)
+    }
+
+    @Published private(set) var state: State = .stopped
+
+    /// Every event from the engine, decoded (see `jevdrive voice` for the list).
+    var onEvent: (([String: Any]) -> Void)?
+
+    private var process: Process?
+    private var stdin: FileHandle?
+    private var pending = Data()
+    private var restarts = 0
+    private var stoppedOnPurpose = false
+
+    /// The shell command that starts the engine. A login + interactive shell, so the user's PATH
+    /// (bun, ~/.bun/bin) is there even though the app was launched from Finder.
+    static var command: String {
+        UserDefaults.standard.string(forKey: "jevdriveCommand") ?? "jevdrive voice"
+    }
+
+    func start() {
+        guard process == nil else { return }
+        stoppedOnPurpose = false
+        state = .starting
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-lic", "exec \(Self.command)"]
+        let input = Pipe(), output = Pipe(), errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            Task { @MainActor in self?.consume(data) }
+        }
+        errors.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if !data.isEmpty, let text = String(data: data, encoding: .utf8) {
+                print("🖐️ jevdrive: \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
+            }
+        }
+        process.terminationHandler = { [weak self] finished in
+            let status = finished.terminationStatus
+            Task { @MainActor in self?.handleExit(status: status) }
+        }
+
+        do {
+            try process.run()
+        } catch {
+            state = .failed("couldn't start jevdrive: \(error.localizedDescription)")
+            return
+        }
+        self.process = process
+        self.stdin = input.fileHandleForWriting
+        print("🖐️ jevdrive: started `\(Self.command)` (pid \(process.processIdentifier))")
+    }
+
+    func stop() {
+        stoppedOnPurpose = true
+        try? stdin?.close()
+        process?.terminate()
+        process = nil
+        stdin = nil
+        state = .stopped
+    }
+
+    func restart() {
+        stop()
+        restarts = 0
+        start()
+    }
+
+    // MARK: - Speech in
+
+    func begin() { send(["type": "begin"]) }
+    func partial(_ text: String) { send(["type": "partial", "text": text]) }
+    func final(_ text: String?) {
+        var message: [String: Any] = ["type": "final"]
+        if let text { message["text"] = text }
+        send(message)
+    }
+    func typed(_ text: String) { send(["type": "text", "text": text]) }
+    func cancel() { send(["type": "cancel"]) }
+
+    private func send(_ message: [String: Any]) {
+        if process == nil { start() }
+        guard let stdin,
+              var data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        data.append(0x0A)
+        do {
+            try stdin.write(contentsOf: data)
+        } catch {
+            print("⚠️ jevdrive: write failed: \(error)")
+        }
+    }
+
+    // MARK: - Events out
+
+    private func consume(_ data: Data) {
+        pending.append(data)
+        while let newline = pending.firstIndex(of: 0x0A) {
+            let line = pending.subdata(in: pending.startIndex..<newline)
+            pending.removeSubrange(pending.startIndex...newline)
+            // Shell startup noise is not JSON: skip it.
+            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let type = object["type"] as? String else { continue }
+            if type == "ready" {
+                restarts = 0
+                state = .ready(brain: object["brain"] as? String ?? "")
+            } else if type == "error", (object["where"] as? String) == "start" {
+                state = .failed(object["message"] as? String ?? "jevdrive could not start")
+            }
+            onEvent?(object)
+        }
+    }
+
+    private func handleExit(status: Int32) {
+        process = nil
+        stdin = nil
+        guard !stoppedOnPurpose else { return }
+        if restarts < 3 {
+            restarts += 1
+            print("⚠️ jevdrive exited (\(status)); restarting")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.start() }
+        } else if case .failed = state {
+            // keep the more specific message
+        } else {
+            state = .failed("jevdrive stopped (exit \(status)). Is it installed? Run `jevdrive voice --say \"open calculator\"` in a terminal to check.")
+        }
+    }
+}

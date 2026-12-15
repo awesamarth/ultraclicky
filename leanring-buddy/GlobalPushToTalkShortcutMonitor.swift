@@ -14,6 +14,9 @@ import Foundation
 
 final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     let shortcutTransitionPublisher = PassthroughSubject<BuddyPushToTalkShortcut.ShortcutTransition, Never>()
+    /// Escape pressed twice within half a second: stop all agent work.
+    let doubleEscapePublisher = PassthroughSubject<Void, Never>()
+    private var lastEscapeKeyDownAt: TimeInterval = 0
 
     private var globalEventTap: CFMachPort?
     private var globalEventTapRunLoopSource: CFRunLoopSource?
@@ -109,6 +112,17 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
 
         let eventKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+
+        // kVK_Escape = 53. Key repeat doesn't count as a second press.
+        if eventType == .keyDown && eventKeyCode == 53 && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastEscapeKeyDownAt < 0.5 {
+                lastEscapeKeyDownAt = 0
+                doubleEscapePublisher.send(())
+            } else {
+                lastEscapeKeyDownAt = now
+            }
+        }
         let shortcutTransition = BuddyPushToTalkShortcut.shortcutTransition(
             for: eventType,
             keyCode: eventKeyCode,

@@ -368,6 +368,22 @@ struct BlueCursorView: View {
             navigationAnimationTimer?.invalidate()
             companionManager.tearDownOnboardingVideo()
         }
+        .onChange(of: companionManager.agentHop) { hop in
+            // jevdrive is clicking: hop to each element as it acts, then fly home when the work is done.
+            guard let hop else {
+                if buddyNavigationMode != .followingCursor && !isReturningToCursor {
+                    navigationBubbleOpacity = 0.0
+                    startFlyingBackToCursor()
+                }
+                return
+            }
+            guard screenFrame.contains(hop.location) else {
+                // The element is on another screen: that screen's buddy shows it.
+                if buddyNavigationMode != .followingCursor { cancelNavigationAndResumeFollowing() }
+                return
+            }
+            startAgentHop(to: hop.location, label: hop.label)
+        }
         .onChange(of: companionManager.detectedElementScreenLocation) { newLocation in
             // When a UI element location is detected, navigate the buddy to
             // that position so it points at the element.
@@ -398,6 +414,9 @@ struct BlueCursorView: View {
             // If another screen's BlueCursorView is navigating to an element,
             // hide the cursor on this screen to prevent a duplicate buddy
             if companionManager.detectedElementScreenLocation != nil {
+                return false
+            }
+            if let hop = companionManager.agentHop, !screenFrame.contains(hop.location) {
                 return false
             }
             return isCursorOnThisScreen
@@ -494,6 +513,7 @@ struct BlueCursorView: View {
     /// for a "swooping" feel, and the glow intensifies during flight.
     private func animateBezierFlightArc(
         to destination: CGPoint,
+        fast: Bool = false,
         onComplete: @escaping () -> Void
     ) {
         navigationAnimationTimer?.invalidate()
@@ -507,7 +527,10 @@ struct BlueCursorView: View {
 
         // Flight duration scales with distance: short hops are quick, long
         // flights are more dramatic. Clamped to 0.6s–1.4s.
-        let flightDurationSeconds = min(max(distance / 800.0, 0.6), 1.4)
+        // Agent hops keep up with clicks that land ~0.3 s apart.
+        let flightDurationSeconds = fast
+            ? min(max(distance / 2400.0, 0.15), 0.4)
+            : min(max(distance / 800.0, 0.6), 1.4)
         let frameInterval: Double = 1.0 / 60.0
         let totalFrames = Int(flightDurationSeconds / frameInterval)
         var currentFrame = 0
@@ -564,6 +587,29 @@ struct BlueCursorView: View {
             // Buddy grows to ~1.3x at the apex, then shrinks back to 1.0x on landing.
             let scalePulse = sin(linearProgress * .pi)
             self.buddyFlightScale = 1.0 + scalePulse * 0.3
+        }
+    }
+
+    /// Flies to the element jevdrive is acting on and labels it. Stays there (no auto return):
+    /// the next hop flies on from here, and the end of the work brings it home.
+    private func startAgentHop(to screenLocation: CGPoint, label: String) {
+        guard !showWelcome || welcomeText.isEmpty else { return }
+        let target = convertScreenPointToSwiftUICoordinates(screenLocation)
+        let clampedTarget = CGPoint(
+            x: max(20, min(target.x + 8, screenFrame.width - 20)),
+            y: max(20, min(target.y + 12, screenFrame.height - 20))
+        )
+        cursorPositionWhenNavigationStarted = convertScreenPointToSwiftUICoordinates(NSEvent.mouseLocation)
+        buddyNavigationMode = .navigatingToTarget
+        isReturningToCursor = false
+        navigationBubbleOpacity = 0.0
+        animateBezierFlightArc(to: clampedTarget, fast: true) {
+            guard self.buddyNavigationMode == .navigatingToTarget, !self.isReturningToCursor else { return }
+            self.buddyNavigationMode = .pointingAtTarget
+            self.triangleRotationDegrees = -35.0
+            self.navigationBubbleText = label.isEmpty ? "here" : label
+            self.navigationBubbleScale = 1.0
+            self.navigationBubbleOpacity = 1.0
         }
     }
 

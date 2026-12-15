@@ -14,11 +14,7 @@ enum ClickyAnalytics {
     // MARK: - Setup
 
     static func configure() {
-        let config = PostHogConfig(
-            apiKey: "phc_xcQPygmhTMzzYh8wNW92CCwoXmnzqyChAixh8zgpqC3C",
-            host: "https://us.i.posthog.com"
-        )
-        PostHogSDK.shared.setup(config)
+        // This fork sends no analytics: PostHogSDK is never set up, so every capture below is a no-op.
     }
 
     // MARK: - App Lifecycle

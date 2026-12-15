@@ -10,7 +10,6 @@
 import AVFoundation
 import Combine
 import Foundation
-import PostHog
 import ScreenCaptureKit
 import SwiftUI
 
@@ -41,6 +40,27 @@ final class CompanionManager: ObservableObject {
     /// Custom speech bubble text for the pointing animation. When set,
     /// BlueCursorView uses this instead of a random pointer phrase.
     @Published var detectedElementBubbleText: String?
+
+    // MARK: - jevdrive (the hands)
+
+    /// Where the agent is acting right now: the overlay hops the buddy here for every click.
+    struct AgentHop: Equatable {
+        let id: Int
+        /// Global AppKit coordinates (bottom-left origin) of the element's center.
+        let location: CGPoint
+        let label: String
+    }
+    @Published var agentHop: AgentHop?
+    /// One line about what's happening ("searching YouTube…"), shown in the panel.
+    @Published private(set) var agentStatusText: String = ""
+    @Published private(set) var lastHeardText: String = ""
+    let engine = JevdriveEngine()
+    @Published private(set) var engineState: JevdriveEngine.State = .stopped
+    private var engineStateCancellable: AnyCancellable?
+    private let speechSynthesizer = AVSpeechSynthesizer()
+    private var agentHopCounter = 0
+    private var agentIdleTask: Task<Void, Never>?
+    private var agentIsWorking = false
 
     // MARK: - Onboarding Video State (shared across all screen overlays)
 
@@ -100,7 +120,7 @@ final class CompanionManager: ObservableObject {
     /// True when all three required permissions (accessibility, screen recording,
     /// microphone) are granted. Used by the panel to show a single "all good" state.
     var allPermissionsGranted: Bool {
-        hasAccessibilityPermission && hasScreenRecordingPermission && hasMicrophonePermission && hasScreenContentPermission
+        hasAccessibilityPermission && hasMicrophonePermission
     }
 
     /// Whether the blue cursor overlay is currently visible on screen.
@@ -157,19 +177,6 @@ final class CompanionManager: ObservableObject {
         hasSubmittedEmail = true
         UserDefaults.standard.set(true, forKey: "hasSubmittedEmail")
 
-        // Identify user in PostHog
-        PostHogSDK.shared.identify(trimmedEmail, userProperties: [
-            "email": trimmedEmail
-        ])
-
-        // Submit to FormSpark
-        Task {
-            var request = URLRequest(url: URL(string: "https://submit-form.com/RWbGJxmIs")!)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: ["email": trimmedEmail])
-            _ = try? await URLSession.shared.data(for: request)
-        }
     }
 
     func start() {
@@ -179,9 +186,13 @@ final class CompanionManager: ObservableObject {
         bindVoiceStateObservation()
         bindAudioPowerLevel()
         bindShortcutTransitions()
-        // Eagerly touch the Claude API so its TLS warmup handshake completes
-        // well before the onboarding demo fires at ~40s into the video.
-        _ = claudeAPI
+        // No intro video in this fork: the cursor shows as soon as permissions are in.
+        hasCompletedOnboarding = true
+        engine.onEvent = { [weak self] event in self?.handleEngineEvent(event) }
+        engineStateCancellable = engine.$state
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state in self?.engineState = state }
+        engine.start()
 
         // If the user already completed onboarding AND all permissions are
         // still granted, show the cursor overlay immediately. If permissions
@@ -295,6 +306,7 @@ final class CompanionManager: ObservableObject {
 
         currentResponseTask?.cancel()
         currentResponseTask = nil
+        engine.stop()
         shortcutTransitionCancellable?.cancel()
         voiceStateCancellable?.cancel()
         audioPowerCancellable?.cancel()
@@ -461,7 +473,13 @@ final class CompanionManager: ObservableObject {
             }
     }
 
+    private var doubleEscapeCancellable: AnyCancellable?
+
     private func bindShortcutTransitions() {
+        doubleEscapeCancellable = globalPushToTalkShortcutMonitor
+            .doubleEscapePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.cancelAgentWork() }
         shortcutTransitionCancellable = globalPushToTalkShortcutMonitor
             .shortcutTransitionPublisher
             .receive(on: DispatchQueue.main)
@@ -493,8 +511,10 @@ final class CompanionManager: ObservableObject {
 
             // Cancel any in-progress response and TTS from a previous utterance
             currentResponseTask?.cancel()
-            elevenLabsTTSClient.stopPlayback()
+            speechSynthesizer.stopSpeaking(at: .immediate)
             clearDetectedElementLocation()
+            // A new request; work already running keeps going unless the user says stop.
+            engine.begin()
 
             // Dismiss the onboarding prompt if it's showing
             if showOnboardingPrompt {
@@ -514,14 +534,14 @@ final class CompanionManager: ObservableObject {
             pendingKeyboardShortcutStartTask = Task {
                 await buddyDictationManager.startPushToTalkFromKeyboardShortcut(
                     currentDraftText: "",
-                    updateDraftText: { _ in
-                        // Partial transcripts are hidden (waveform-only UI)
+                    updateDraftText: { [weak self] partialTranscript in
+                        // Live words go to jevdrive as they come: it starts work while you talk.
+                        self?.engine.partial(partialTranscript)
                     },
                     submitDraftText: { [weak self] finalTranscript in
                         self?.lastTranscript = finalTranscript
                         print("🗣️ Companion received transcript: \(finalTranscript)")
-                        ClickyAnalytics.trackUserMessageSent(transcript: finalTranscript)
-                        self?.sendTranscriptToClaudeWithScreenshot(transcript: finalTranscript)
+                        self?.engine.final(finalTranscript)
                     }
                 )
             }
@@ -734,8 +754,8 @@ final class CompanionManager: ObservableObject {
 
         transientHideTask?.cancel()
         transientHideTask = Task {
-            // Wait for TTS audio to finish playing
-            while elevenLabsTTSClient.isPlaying {
+            // Wait for speech and agent work to finish
+            while speechSynthesizer.isSpeaking || agentIsWorking || agentHop != nil {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
             }
@@ -752,6 +772,109 @@ final class CompanionManager: ObservableObject {
             guard !Task.isCancelled else { return }
             overlayWindowManager.fadeOutAndHideOverlay()
             isOverlayVisible = false
+        }
+    }
+
+    // MARK: - jevdrive events
+
+    /// Typed request from the panel (same path as speech, without the live partials).
+    func sendTypedRequest(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !isOverlayVisible {
+            overlayWindowManager.hasShownOverlayBefore = true
+            overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
+            isOverlayVisible = true
+        }
+        lastHeardText = trimmed
+        engine.typed(trimmed)
+    }
+
+    /// Stop all agent work now (double Escape, or the panel).
+    func cancelAgentWork() {
+        engine.cancel()
+        speechSynthesizer.stopSpeaking(at: .immediate)
+        agentStatusText = "stopped"
+    }
+
+    private func handleEngineEvent(_ event: [String: Any]) {
+        guard let type = event["type"] as? String else { return }
+        switch type {
+        case "heard":
+            lastHeardText = event["text"] as? String ?? ""
+        case "command":
+            if let command = event["cmd"] as? [String: Any] {
+                agentStatusText = Self.describe(command)
+            }
+        case "start":
+            agentIsWorking = true
+            agentIdleTask?.cancel()
+            voiceState = .responding
+            transientHideTask?.cancel()
+            if !isOverlayVisible {
+                overlayWindowManager.hasShownOverlayBefore = true
+                overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
+                isOverlayVisible = true
+            }
+        case "point":
+            guard let frame = event["frame"] as? [String: Any],
+                  let x = (frame["x"] as? NSNumber)?.doubleValue,
+                  let y = (frame["y"] as? NSNumber)?.doubleValue,
+                  let w = (frame["w"] as? NSNumber)?.doubleValue,
+                  let h = (frame["h"] as? NSNumber)?.doubleValue else { return }
+            // jevdrive frames are global screen points with a top-left origin (the main display's
+            // top-left); AppKit's origin is the main display's bottom-left.
+            let mainDisplayHeight = NSScreen.screens.first?.frame.height ?? 0
+            let location = CGPoint(x: x + w / 2, y: mainDisplayHeight - (y + h / 2))
+            agentHopCounter += 1
+            let label = String((event["label"] as? String ?? "").prefix(40))
+            agentHop = AgentHop(id: agentHopCounter, location: location, label: label)
+        case "step":
+            if let text = event["text"] as? String { agentStatusText = text }
+        case "say":
+            if let text = event["text"] as? String {
+                agentStatusText = text
+                speak(text)
+            }
+        case "done":
+            if (event["status"] as? String) == "failed", let note = event["note"] as? String {
+                agentStatusText = "couldn't: \(note)"
+            }
+        case "idle", "cancelled":
+            agentIsWorking = false
+            agentIdleTask?.cancel()
+            // Let the last click's bubble be seen, then fly home.
+            agentIdleTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                guard !Task.isCancelled, let self, !self.agentIsWorking else { return }
+                self.agentHop = nil
+                if self.voiceState == .responding && !self.speechSynthesizer.isSpeaking { self.voiceState = .idle }
+                self.scheduleTransientHideIfNeeded()
+            }
+        case "error":
+            let message = event["message"] as? String ?? "something went wrong"
+            print("⚠️ jevdrive: \(message)")
+            agentStatusText = message
+        default:
+            break
+        }
+    }
+
+    private func speak(_ text: String) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = 0.52
+        speechSynthesizer.speak(utterance)
+    }
+
+    private static func describe(_ command: [String: Any]) -> String {
+        switch command["op"] as? String {
+        case "app": return "opening \(command["name"] as? String ?? "the app")"
+        case "url": return "opening \(command["url"] as? String ?? "the page")"
+        case "task": return command["goal"] as? String ?? "working"
+        case "keys": return "pressing \(command["keys"] as? String ?? "keys")"
+        case "say": return command["text"] as? String ?? ""
+        case "stop": return "stopping"
+        default: return ""
         }
     }
 

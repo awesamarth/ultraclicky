@@ -25,13 +25,12 @@ struct CompanionPanelView: View {
                 .padding(.top, 16)
                 .padding(.horizontal, 16)
 
-            if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-                Spacer()
-                    .frame(height: 12)
+            // Typed requests work without the microphone or the hotkey permission.
+            Spacer()
+                .frame(height: 12)
 
-                modelPickerRow
-                    .padding(.horizontal, 16)
-            }
+            agentSection
+                .padding(.horizontal, 16)
 
             if !companionManager.allPermissionsGranted {
                 Spacer()
@@ -58,13 +57,6 @@ struct CompanionPanelView: View {
             //         .padding(.horizontal, 16)
             // }
 
-            if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-                Spacer()
-                    .frame(height: 16)
-
-                dmFarzaButton
-                    .padding(.horizontal, 16)
-            }
 
             Spacer()
                 .frame(height: 12)
@@ -127,10 +119,15 @@ struct CompanionPanelView: View {
     @ViewBuilder
     private var permissionsCopySection: some View {
         if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-            Text("Hold Control+Option to talk.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Hold Control+Option and say what to do.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(DS.Colors.textSecondary)
+                Text("It starts while you're still talking. Double-tap Esc to stop.")
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else if companionManager.allPermissionsGranted && !companionManager.hasSubmittedEmail {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Drop your email to get started.")
@@ -153,7 +150,7 @@ struct CompanionPanelView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(DS.Colors.textSecondary)
 
-                Text("Some permissions were revoked. Grant all four below to keep using Clicky.")
+                Text("Allow the microphone and accessibility below. Clicking is done by jevdrive (Cua Driver), which has its own permissions.")
                     .font(.system(size: 11))
                     .foregroundColor(DS.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -253,12 +250,6 @@ struct CompanionPanelView: View {
             microphonePermissionRow
 
             accessibilityPermissionRow
-
-            screenRecordingPermissionRow
-
-            if companionManager.hasScreenRecordingPermission {
-                screenContentPermissionRow
-            }
 
         }
     }
@@ -696,21 +687,83 @@ struct CompanionPanelView: View {
             .buttonStyle(.plain)
             .pointerCursor()
 
-            if companionManager.hasCompletedOnboarding {
-                Spacer()
+            Spacer()
 
-                Button(action: {
-                    companionManager.replayOnboarding()
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.circle")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("Watch Onboarding Again")
-                            .font(.system(size: 12, weight: .medium))
-                    }
+            Text("Clicky by Farza · hands by jevdrive")
+                .font(.system(size: 10))
+                .foregroundColor(DS.Colors.textTertiary)
+        }
+    }
+
+    // MARK: - jevdrive
+
+    @State private var typedRequest: String = ""
+
+    private var engineStatusLine: (text: String, ok: Bool) {
+        switch companionManager.engineState {
+        case .ready(let brain): return ("jevdrive ready · \(brain)", true)
+        case .starting: return ("starting jevdrive…", true)
+        case .stopped: return ("jevdrive is not running", false)
+        case .failed(let message): return (message, false)
+        }
+    }
+
+    private var agentSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(engineStatusLine.ok ? DS.Colors.success : Color(red: 0.9, green: 0.4, blue: 0.4))
+                    .frame(width: 6, height: 6)
+                Text(engineStatusLine.text)
+                    .font(.system(size: 11))
                     .foregroundColor(DS.Colors.textTertiary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Restart") { companionManager.engine.restart() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .pointerCursor()
+            }
+
+            if !companionManager.lastHeardText.isEmpty {
+                Text("“\(companionManager.lastHeardText)”")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(3)
+            }
+            if !companionManager.agentStatusText.isEmpty {
+                Text(companionManager.agentStatusText)
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .lineLimit(3)
+            }
+
+            HStack(spacing: 6) {
+                TextField("Or type a request", text: $typedRequest)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
+                            .fill(Color.white.opacity(0.08))
+                    )
+                    .onSubmit {
+                        companionManager.sendTypedRequest(typedRequest)
+                        typedRequest = ""
+                    }
+                Button(action: { companionManager.cancelAgentWork() }) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
+                .help("Stop (or double-tap Esc)")
                 .pointerCursor()
             }
         }
