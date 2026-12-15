@@ -61,6 +61,8 @@ final class CompanionManager: ObservableObject {
     private var agentHopCounter = 0
     private var agentIdleTask: Task<Void, Never>?
     private var agentIsWorking = false
+    /// Released the hotkey; jevdrive is still planning what was said (spinner until work starts).
+    private var awaitingAgent = false
 
     // MARK: - Onboarding Video State (shared across all screen overlays)
 
@@ -450,7 +452,8 @@ final class CompanionManager: ObservableObject {
                 guard let self else { return }
                 // Don't override .responding — the AI response pipeline
                 // manages that state directly until streaming finishes.
-                guard self.voiceState != .responding else { return }
+                // Talking again while work runs shows the waveform again.
+                guard self.voiceState != .responding || isRecording else { return }
 
                 if isFinalizing {
                     self.voiceState = .processing
@@ -458,8 +461,10 @@ final class CompanionManager: ObservableObject {
                     self.voiceState = .listening
                 } else if isPreparing {
                     self.voiceState = .processing
+                } else if self.awaitingAgent {
+                    self.voiceState = .processing
                 } else {
-                    self.voiceState = .idle
+                    self.voiceState = self.agentIsWorking ? .responding : .idle
                     // If the user pressed and released the hotkey without
                     // saying anything, no response task runs — schedule the
                     // transient hide here so the overlay doesn't get stuck.
@@ -541,6 +546,7 @@ final class CompanionManager: ObservableObject {
                     submitDraftText: { [weak self] finalTranscript in
                         self?.lastTranscript = finalTranscript
                         print("🗣️ Companion received transcript: \(finalTranscript)")
+                        self?.awaitingAgent = true
                         self?.engine.final(finalTranscript)
                     }
                 )
@@ -808,8 +814,10 @@ final class CompanionManager: ObservableObject {
             }
         case "start":
             agentIsWorking = true
+            awaitingAgent = false
             agentIdleTask?.cancel()
-            voiceState = .responding
+            // While the user is still talking the waveform stays; work shows through the hops.
+            if voiceState != .listening { voiceState = .responding }
             transientHideTask?.cancel()
             if !isOverlayVisible {
                 overlayWindowManager.hasShownOverlayBefore = true
@@ -840,15 +848,21 @@ final class CompanionManager: ObservableObject {
             if (event["status"] as? String) == "failed", let note = event["note"] as? String {
                 agentStatusText = "couldn't: \(note)"
             }
+        case "planned":
+            awaitingAgent = false
+            if !agentIsWorking && voiceState == .processing { voiceState = .idle }
         case "idle", "cancelled":
             agentIsWorking = false
+            if type == "cancelled" { awaitingAgent = false }
             agentIdleTask?.cancel()
             // Let the last click's bubble be seen, then fly home.
             agentIdleTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 guard !Task.isCancelled, let self, !self.agentIsWorking else { return }
                 self.agentHop = nil
-                if self.voiceState == .responding && !self.speechSynthesizer.isSpeaking { self.voiceState = .idle }
+                if (self.voiceState == .responding || (self.voiceState == .processing && !self.awaitingAgent)) && !self.speechSynthesizer.isSpeaking {
+                    self.voiceState = .idle
+                }
                 self.scheduleTransientHideIfNeeded()
             }
         case "error":

@@ -1,3 +1,41 @@
+# Clicky that clicks
+
+A fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Control+Option and say what you want done. It starts while you're still talking:
+
+> "open chrome, go to youtube and search for funny cat videos"
+
+Chrome opens as you say "chrome", YouTube as you say "youtube", and the search runs when you stop. The blue cursor flies to every button it presses.
+
+The open-source Clicky can point at things. This fork does the clicking, with [jevdrive](https://github.com/awesamarth/jevdrive):
+
+- **Any model.** Your speech goes to a model of your choice (your ChatGPT plan through Sign in with ChatGPT, or an OpenAI, Anthropic, Gemini, OpenRouter or local key) that turns it into steps as you talk.
+- **Fast clicks.** Each click is picked by TypeSafe's Jev (about 0.3 s) from the app's accessibility tree, and done by [Cua Driver](https://github.com/trycua/cua). No screenshots go to a model.
+- **Your own browser**, with your logins. Work happens in a new tab.
+- **Stop it any time:** double-tap Esc.
+
+## Run it
+
+1. Install jevdrive and Cua Driver: `bun add -g jevdrive && jevdrive setup` (see the [jevdrive README](https://github.com/awesamarth/jevdrive)).
+2. Connect a model: `jevdrive voice login` (uses your ChatGPT plan), or set a key in `~/.jevdrive/config.json` under `voice.brain`.
+3. Check it from a terminal: `jevdrive voice --say "open calculator and multiply twelve by thirty four"`.
+4. Open `leanring-buddy.xcodeproj` in Xcode and run. Allow the microphone and accessibility when asked.
+
+The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no local port). If `jevdrive` isn't on your login shell's PATH, set the command with `defaults write com.yourcompany.leanring-buddy jevdriveCommand "/path/to/jevdrive voice"`.
+
+## What changed from Clicky
+
+- Push-to-talk streams the live transcript to jevdrive instead of sending one screenshot to Claude after you let go.
+- The cursor hops to each element jevdrive acts on, with its label.
+- Replies are spoken with the Mac's own voice.
+- No Cloudflare Worker, no ElevenLabs, no analytics, no email form, no auto-update feed, no login item.
+- Only the microphone and accessibility permissions (no screen recording).
+
+MIT, like Clicky. Thanks, Farza.
+
+---
+
+# Original README
+
 ## Get HeyClicky for Mac and Windows
 
 The official app is **[HeyClicky](https://www.heyclicky.com/)**, an AI buddy for Mac and Windows, made by me and the team.
