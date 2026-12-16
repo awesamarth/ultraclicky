@@ -1,10 +1,10 @@
 # Clicky that clicks
 
-A fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Control+Option and say what you want done. It starts while you're still talking:
+A fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Shift+Control and say what you want done. It starts while you're still talking:
 
-> "open chrome, go to youtube and search for funny cat videos"
+> "open chrome … go to youtube … and search for funny cat videos"
 
-Chrome opens as you say "chrome", YouTube as you say "youtube", and the search runs when you stop. The blue cursor flies to every button it presses.
+Each step runs as soon as you finish saying it: when you pause or move on to the next one, not when you let go. The blue cursor flies to every button it presses.
 
 The open-source Clicky can point at things. This fork does the clicking, with [jevdrive](https://github.com/awesamarth/jevdrive):
 
@@ -18,7 +18,9 @@ The open-source Clicky can point at things. This fork does the clicking, with [j
 1. Install jevdrive and Cua Driver: `bun add -g jevdrive && jevdrive setup` (see the [jevdrive README](https://github.com/awesamarth/jevdrive)).
 2. Connect a model: `jevdrive voice login` (uses your ChatGPT plan), or set a key in `~/.jevdrive/config.json` under `voice.brain`.
 3. Check it from a terminal: `jevdrive voice --say "open calculator and multiply twelve by thirty four"`.
-4. Open `leanring-buddy.xcodeproj` in Xcode and run. Allow the microphone and accessibility when asked.
+4. Open `leanring-buddy.xcodeproj` in Xcode and run, or `scripts/install-local.sh` (builds into `~/Applications`, signed with a local certificate named "Clicky Local Signing" so macOS keeps its permissions across rebuilds). Allow the microphone, accessibility and speech recognition when asked. Speech recognition is Apple's, on your Mac: Dictation must be on (System Settings › Keyboard).
+
+The push-to-talk shortcut can be changed in the panel. Logs: `~/Library/Logs/Clicky.log` (the app) and `~/.jevdrive/voice.log` (every message to and from jevdrive).
 
 The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no local port). If `jevdrive` isn't on your login shell's PATH, set the command with `defaults write com.yourcompany.leanring-buddy jevdriveCommand "/path/to/jevdrive voice"`.
 
@@ -26,7 +28,7 @@ The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no loc
 
 - Push-to-talk streams the live transcript to jevdrive instead of sending one screenshot to Claude after you let go.
 - The cursor hops to each element jevdrive acts on, with its label.
-- Replies are spoken with the Mac's own voice.
+- Replies show in a bubble next to the cursor (spoken with the Mac's voice if you turn that on). The model knows what it is: which model, which app, what it can see.
 - No Cloudflare Worker, no ElevenLabs, no analytics, no email form, no auto-update feed, no login item.
 - Only the microphone and accessibility permissions (no screen recording).
 
