@@ -32,6 +32,8 @@ final class JevdriveEngine: ObservableObject {
     private var pending = Data()
     private var restarts = 0
     private var stoppedOnPurpose = false
+    /// The engine's last error line (not trace), to say why it stopped.
+    private var lastErrorLine = ""
 
     /// The shell command that starts the engine. A login + interactive shell, so the user's PATH
     /// (bun, ~/.bun/bin) is there even though the app was launched from Finder.
@@ -62,10 +64,14 @@ final class JevdriveEngine: ObservableObject {
             guard !data.isEmpty else { return }
             Task { @MainActor in self?.consume(data) }
         }
-        errors.fileHandleForReading.readabilityHandler = { handle in
+        errors.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if !data.isEmpty, let text = String(data: data, encoding: .utf8) {
-                print("🖐️ jevdrive: \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                print("🖐️ jevdrive: \(trimmed)")
+                if let line = trimmed.split(separator: "\n").last(where: { !$0.hasPrefix("cua +") }) {
+                    Task { @MainActor in self?.lastErrorLine = String(line) }
+                }
             }
         }
         process.terminationHandler = { [weak self] finished in
@@ -154,7 +160,8 @@ final class JevdriveEngine: ObservableObject {
         } else if case .failed = state {
             // keep the more specific message
         } else {
-            state = .failed("jevdrive stopped (exit \(status)). Is it installed? Run `jevdrive voice --say \"open calculator\"` in a terminal to check.")
+            let why = lastErrorLine.isEmpty ? "exit \(status)" : lastErrorLine
+            state = .failed("jevdrive isn't running (\(why)). Check it in a terminal: jevdrive voice --say \"open calculator\"")
         }
     }
 }

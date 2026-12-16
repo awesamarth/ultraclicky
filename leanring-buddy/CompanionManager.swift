@@ -202,7 +202,10 @@ final class CompanionManager: ObservableObject {
         engine.onEvent = { [weak self] event in self?.handleEngineEvent(event) }
         engineStateCancellable = engine.$state
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in self?.engineState = state }
+            .sink { [weak self] state in
+                self?.engineState = state
+                if case .failed(let message) = state { self?.showReply(message) }
+            }
         engine.start()
 
         // If the user already completed onboarding AND all permissions are
@@ -564,6 +567,7 @@ final class CompanionManager: ObservableObject {
             agentSayText = ""
             // A new request; work already running keeps going unless the user says stop.
             engine.begin()
+            if case .failed(let message) = engineState { showReply(message) }
 
             // Dismiss the onboarding prompt if it's showing
             if showOnboardingPrompt {
@@ -920,6 +924,7 @@ final class CompanionManager: ObservableObject {
 
     /// Bubble next to the cursor for as long as it takes to read, then it fades.
     private func showReply(_ text: String) {
+        print("💬 \(text)")
         agentSayText = text
         if !isOverlayVisible {
             overlayWindowManager.hasShownOverlayBefore = true
