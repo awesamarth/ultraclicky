@@ -92,6 +92,8 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
 
         recognitionRequest.shouldReportPartialResults = true
         recognitionRequest.taskHint = .dictation
+        // Bias recognition toward browser vocabulary without rewriting what the user said.
+        recognitionRequest.contextualStrings = ["same tab", "current tab", "new tab", "address bar", "search field"]
         recognitionRequest.addsPunctuation = true
 
         if speechRecognizer.supportsOnDeviceRecognition {
