@@ -96,6 +96,11 @@ enum BuddyNavigationMode {
     case pointingAtTarget
 }
 
+private struct ReplyBubbleSizePreferenceKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+}
+
 // SwiftUI view for the blue glowing cursor pointer.
 // Each screen gets its own BlueCursorView. The view checks whether
 // the cursor is currently on THIS screen and only shows the buddy
@@ -164,6 +169,8 @@ struct BlueCursorView: View {
     /// True when the buddy is flying BACK to the cursor after pointing.
     /// Only during the return flight can cursor movement cancel the animation.
     @State private var isReturningToCursor: Bool = false
+
+    @State private var replyBubbleSize: CGSize = .zero
 
     // MARK: - Onboarding Video Layout
 
@@ -256,6 +263,36 @@ struct BlueCursorView: View {
                     .onPreferenceChange(SizePreferenceKey.self) { newSize in
                         bubbleSize = newSize
                     }
+            }
+
+            // Agent reply bubble: answers and problems, next to the cursor (wraps to a few lines).
+            if buddyIsVisibleOnThisScreen && !companionManager.agentSayText.isEmpty {
+                Text(companionManager.agentSayText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: 280, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(DS.Colors.overlayCursorBlue)
+                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
+                    )
+                    .overlay(
+                        GeometryReader { geo in
+                            Color.clear.preference(key: ReplyBubbleSizePreferenceKey.self, value: geo.size)
+                        }
+                    )
+                    .position(
+                        x: min(cursorPosition.x + 14 + replyBubbleSize.width / 2, screenFrame.width - replyBubbleSize.width / 2 - 8),
+                        y: cursorPosition.y + 22 + replyBubbleSize.height / 2
+                    )
+                    .animation(.spring(response: 0.2, dampingFraction: 0.6, blendDuration: 0), value: cursorPosition)
+                    .transition(.opacity)
+                    .onPreferenceChange(ReplyBubbleSizePreferenceKey.self) { replyBubbleSize = $0 }
+                    .allowsHitTesting(false)
             }
 
             // Navigation pointer bubble — shown when buddy arrives at a detected element.

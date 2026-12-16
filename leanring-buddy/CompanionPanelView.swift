@@ -758,6 +758,14 @@ struct CompanionPanelView: View {
                 }
             }
 
+            Toggle(isOn: $companionManager.speakReplies) {
+                Text("Speak replies (Mac voice)")
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+
             HStack(spacing: 6) {
                 TextField("Or type a request", text: $typedRequest)
                     .textFieldStyle(.plain)

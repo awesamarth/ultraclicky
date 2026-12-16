@@ -54,6 +54,15 @@ final class CompanionManager: ObservableObject {
     /// One line about what's happening ("searching YouTube…"), shown in the panel.
     @Published private(set) var agentStatusText: String = ""
     @Published private(set) var lastHeardText: String = ""
+    /// A reply from the agent, shown in a bubble next to the cursor (spoken too if the user turned that on).
+    @Published private(set) var agentSayText: String = ""
+    private var agentSayClearTask: Task<Void, Never>?
+    @Published var speakReplies: Bool = UserDefaults.standard.bool(forKey: "speakReplies") {
+        didSet {
+            UserDefaults.standard.set(speakReplies, forKey: "speakReplies")
+            if !speakReplies { speechSynthesizer.stopSpeaking(at: .immediate) }
+        }
+    }
     let engine = JevdriveEngine()
     @Published private(set) var engineState: JevdriveEngine.State = .stopped
     private var engineStateCancellable: AnyCancellable?
@@ -524,6 +533,7 @@ final class CompanionManager: ObservableObject {
             currentResponseTask?.cancel()
             speechSynthesizer.stopSpeaking(at: .immediate)
             clearDetectedElementLocation()
+            agentSayText = ""
             // A new request; work already running keeps going unless the user says stop.
             engine.begin()
 
@@ -848,7 +858,7 @@ final class CompanionManager: ObservableObject {
         case "say":
             if let text = event["text"] as? String {
                 agentStatusText = text
-                speak(text)
+                showReply(text)
             }
         case "done":
             if (event["status"] as? String) == "failed", let note = event["note"] as? String {
@@ -880,9 +890,43 @@ final class CompanionManager: ObservableObject {
         }
     }
 
+    /// Bubble next to the cursor for as long as it takes to read, then it fades.
+    private func showReply(_ text: String) {
+        agentSayText = text
+        if !isOverlayVisible {
+            overlayWindowManager.hasShownOverlayBefore = true
+            overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
+            isOverlayVisible = true
+        }
+        if speakReplies { speak(text) }
+        agentSayClearTask?.cancel()
+        let words = text.split(separator: " ").count
+        let seconds = min(max(Double(words) * 0.35 + 1.5, 3.0), 12.0)
+        agentSayClearTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            while self.speechSynthesizer.isSpeaking {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            self.agentSayText = ""
+        }
+    }
+
+    /// The best English voice installed on this Mac (Premium > Enhanced > default). Free; users can
+    /// download better ones in System Settings > Accessibility > Spoken Content.
+    private lazy var replyVoice: AVSpeechSynthesisVoice? = {
+        let preferred = Locale.preferredLanguages.first ?? "en-US"
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
+        return voices.max { a, b in
+            if a.quality != b.quality { return a.quality.rawValue < b.quality.rawValue }
+            return (a.language == preferred ? 1 : 0) < (b.language == preferred ? 1 : 0)
+        }
+    }()
+
     private func speak(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.rate = 0.52
+        utterance.voice = replyVoice
         speechSynthesizer.speak(utterance)
     }
 
