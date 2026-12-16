@@ -56,6 +56,8 @@ final class CompanionManager: ObservableObject {
     @Published private(set) var lastHeardText: String = ""
     /// A reply from the agent, shown in a bubble next to the cursor (spoken too if the user turned that on).
     @Published private(set) var agentSayText: String = ""
+    /** Browsers jevdrive can't work inside yet (missing macOS grant), with what to do. */
+    @Published private(set) var permissionProblems: [String: String] = [:]
     private var agentSayClearTask: Task<Void, Never>?
     @Published var speakReplies: Bool = UserDefaults.standard.bool(forKey: "speakReplies") {
         didSet {
@@ -900,6 +902,12 @@ final class CompanionManager: ObservableObject {
             if let text = event["text"] as? String {
                 agentStatusText = text
                 showReply(text)
+            }
+        case "permission":
+            // A browser jevdrive can't work inside yet: say so now, and keep it in the panel with a fix.
+            if let browser = event["browser"] as? String, let message = event["message"] as? String {
+                permissionProblems[browser] = message
+                showReply(message)
             }
         case "done":
             if (event["status"] as? String) == "failed", let note = event["note"] as? String {

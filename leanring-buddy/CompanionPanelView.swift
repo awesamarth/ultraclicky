@@ -735,6 +735,18 @@ struct CompanionPanelView: View {
                     .foregroundColor(DS.Colors.textSecondary)
                     .lineLimit(3)
             }
+            ForEach(companionManager.permissionProblems.sorted(by: { $0.key < $1.key }), id: \.key) { _, message in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open Privacy & Security") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security")!)
+                    }
+                    .controlSize(.small)
+                }
+            }
             if !companionManager.agentStatusText.isEmpty {
                 Text(companionManager.agentStatusText)
                     .font(.system(size: 11))
