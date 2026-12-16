@@ -74,6 +74,7 @@ final class CompanionManager: ObservableObject {
     private var agentIsWorking = false
     /// Released the hotkey; jevdrive is still planning what was said (spinner until work starts).
     private var awaitingAgent = false
+    private var listeningUtterance: Int?
 
     // MARK: - Onboarding Video State (shared across all screen overlays)
 
@@ -205,8 +206,17 @@ final class CompanionManager: ObservableObject {
         engineStateCancellable = engine.$state
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                self?.engineState = state
-                if case .failed(let message) = state { self?.showReply(message) }
+                guard let self else { return }
+                self.engineState = state
+                switch state {
+                case .ready: break
+                case .starting, .stopped, .failed:
+                    self.awaitingAgent = false
+                    self.agentIsWorking = false
+                    self.listeningUtterance = nil
+                    if self.voiceState != .listening { self.voiceState = .idle }
+                }
+                if case .failed(let message) = state { self.showReply(message) }
             }
         engine.start()
 
@@ -577,6 +587,7 @@ final class CompanionManager: ObservableObject {
             clearDetectedElementLocation()
             agentSayText = ""
             // A new request; work already running keeps going unless the user says stop.
+            awaitingAgent = false
             engine.begin()
             if case .failed(let message) = engineState { showReply(message) }
 
@@ -865,6 +876,8 @@ final class CompanionManager: ObservableObject {
     private func handleEngineEvent(_ event: [String: Any]) {
         guard let type = event["type"] as? String else { return }
         switch type {
+        case "listening":
+            listeningUtterance = event["utterance"] as? Int
         case "heard":
             lastHeardText = event["text"] as? String ?? ""
         case "command":
@@ -914,6 +927,7 @@ final class CompanionManager: ObservableObject {
                 agentStatusText = "couldn't: \(note)"
             }
         case "planned":
+            guard (event["utterance"] as? Int) == listeningUtterance else { return }
             awaitingAgent = false
             if !agentIsWorking && voiceState == .processing { voiceState = .idle }
         case "idle", "cancelled":
