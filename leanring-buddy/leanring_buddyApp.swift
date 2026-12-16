@@ -34,6 +34,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var sparkleUpdaterController: SPUStandardUpdaterController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Launched from Finder, print() goes nowhere: keep a log at ~/Library/Logs/Clicky.log.
+        let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Clicky.log")
+        freopen(logPath, "a", stdout)
+        freopen(logPath, "a", stderr)
+        setvbuf(stdout, nil, _IOLBF, 0)
         print("🎯 Clicky: Starting...")
         print("🎯 Clicky: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
