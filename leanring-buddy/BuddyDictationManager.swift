@@ -9,6 +9,7 @@
 
 import AppKit
 import AVFoundation
+import CoreAudio
 import Combine
 import Foundation
 import Speech
@@ -267,7 +268,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     }
 
     private let transcriptionProvider: any BuddyTranscriptionProvider
-    private let audioEngine = AVAudioEngine()
+    /// Open only while recording, so nothing holds the microphone between them.
+    private var microphoneCapture: MicrophoneCapture?
     private var activeTranscriptionSession: (any BuddyStreamingTranscriptionSession)?
     private var activeStartSource: BuddyDictationStartSource?
     private var draftCallbacks: BuddyDictationDraftCallbacks?
@@ -346,8 +348,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             draftCallbacks?.updateDraftText(currentDraftText)
         }
 
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        stopAudioCapture()
         activeTranscriptionSession?.cancel()
 
         resetSessionState()
@@ -455,8 +456,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             try await startRecognitionSession()
             guard !Task.isCancelled else {
                 print("🎙️ BuddyDictationManager: start cancelled (shortcut released during session start)")
-                audioEngine.stop()
-                audioEngine.inputNode.removeTap(onBus: 0)
+                stopAudioCapture()
                 activeTranscriptionSession?.cancel()
                 resetSessionState()
                 return
@@ -495,8 +495,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         let finalTranscriptFallbackDelaySeconds = activeTranscriptionSession?.finalTranscriptFallbackDelaySeconds
             ?? Self.defaultFinalTranscriptFallbackDelaySeconds
 
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        stopAudioCapture()
         activeTranscriptionSession?.requestFinalTranscript()
 
         finalizeFallbackWorkItem?.cancel()
@@ -588,19 +587,22 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             feedDebugAudio(from: url)
             return
         }
-        print("🎙️ BuddyDictationManager: provider ready, starting audio engine")
 
-        let inputNode = audioEngine.inputNode
-        let inputFormat = inputNode.outputFormat(forBus: 0)
-
-        inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+        // Record from the chosen microphone, not the system default: a Bluetooth headset's mic would
+        // switch the headphones to call-quality audio (Microphones.swift, MicrophoneCapture.swift).
+        let device = Microphones.shared.resolved
+        let capture = try MicrophoneCapture(deviceUID: device?.uid) { [weak self] buffer in
             self?.activeTranscriptionSession?.appendAudioBuffer(buffer)
             self?.updateAudioPowerLevel(from: buffer)
         }
+        microphoneCapture = capture
+        capture.start()
+        print("🎙️ BuddyDictationManager: listening with \(capture.deviceName)")
+    }
 
-        audioEngine.prepare()
-        try audioEngine.start()
+    private func stopAudioCapture() {
+        microphoneCapture?.stop()
+        microphoneCapture = nil
     }
 
     private func handleRecognitionError(_ error: Error) {
@@ -642,8 +644,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             currentDraftCallbacks?.updateDraftText(finalDraftText)
         }
 
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        stopAudioCapture()
         activeTranscriptionSession?.cancel()
 
         resetSessionState()

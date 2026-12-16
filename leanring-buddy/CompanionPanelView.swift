@@ -698,6 +698,7 @@ struct CompanionPanelView: View {
     // MARK: - jevdrive
 
     @State private var typedRequest: String = ""
+    @ObservedObject private var microphones = Microphones.shared
     @State private var shortcutChoice: BuddyPushToTalkShortcut.ShortcutOption = BuddyPushToTalkShortcut.currentShortcutOption
 
     private var engineStatusLine: (text: String, ok: Bool) {
@@ -756,6 +757,27 @@ struct CompanionPanelView: View {
                 .onChange(of: shortcutChoice) { newValue in
                     UserDefaults.standard.set(newValue.rawValue, forKey: "pushToTalkShortcut")
                 }
+            }
+
+            HStack(spacing: 6) {
+                Text("Microphone")
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+                Spacer()
+                Picker("", selection: $microphones.choice) {
+                    Text(microphones.resolved.map { "Automatic (\($0.name))" } ?? "Automatic").tag("")
+                    ForEach(microphones.devices) { device in
+                        Text(Microphones.label(device)).tag(device.uid)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 170)
+            }
+            if let note = microphones.automaticNote {
+                Text(note)
+                    .font(.system(size: 10))
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Toggle(isOn: $companionManager.speakReplies) {

@@ -515,6 +515,15 @@ final class CompanionManager: ObservableObject {
                 self.handleShortcutTransition(.pressed)
             }
         }
+        // "clicky.debug.hold" with a number of seconds: hold push-to-talk with the real microphone.
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("clicky.debug.hold"), object: nil, queue: .main) { [weak self] note in
+            let seconds = Double(note.object as? String ?? "") ?? 3
+            Task { @MainActor in
+                self?.handleShortcutTransition(.pressed)
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                self?.handleShortcutTransition(.released)
+            }
+        }
         print("🧪 debug hooks on")
     }
 

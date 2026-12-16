@@ -31,6 +31,7 @@ The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no loc
 - Replies show in a bubble next to the cursor (spoken with the Mac's voice if you turn that on). The model knows what it is: which model, which app, what it can see.
 - No Cloudflare Worker, no ElevenLabs, no analytics, no email form, no auto-update feed, no login item.
 - Only the microphone and accessibility permissions (no screen recording).
+- Bluetooth headphones keep full-quality audio: if the system input is a Bluetooth headset, Clicky listens with the Mac's microphone instead (a headset mic switches the headphones to call audio). Any microphone can be picked in the panel.
 
 MIT, like Clicky. Thanks, Farza.
 
