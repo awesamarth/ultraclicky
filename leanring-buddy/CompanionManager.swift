@@ -495,7 +495,35 @@ final class CompanionManager: ObservableObject {
 
     private var doubleEscapeCancellable: AnyCancellable?
 
+    /// Debug only (`defaults write com.yourcompany.leanring-buddy debugHooks -bool YES`): another process
+    /// posts the distributed notification "clicky.debug.speak" with an audio file path; Clicky behaves as if
+    /// the user held push-to-talk and said it.
+    private func bindDebugHooks() {
+        guard UserDefaults.standard.bool(forKey: "debugHooks") else { return }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("clicky.debug.speak"), object: nil, queue: .main) { [weak self] note in
+            guard let path = note.object as? String else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.buddyDictationManager.debugAudioFileURL = URL(fileURLWithPath: path)
+                self.buddyDictationManager.onDebugAudioFinished = { [weak self] in
+                    self?.buddyDictationManager.debugAudioFileURL = nil
+                    self?.handleShortcutTransition(.released)
+                }
+                self.handleShortcutTransition(.pressed)
+            }
+        }
+        print("🧪 debug hooks on")
+    }
+
+    private var dictationErrorCancellable: AnyCancellable?
+
     private func bindShortcutTransitions() {
+        bindDebugHooks()
+        // Problems hearing the user show where they're looking, next to the cursor.
+        dictationErrorCancellable = buddyDictationManager.$lastErrorMessage
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] message in self?.showReply(message) }
         doubleEscapeCancellable = globalPushToTalkShortcutMonitor
             .doubleEscapePublisher
             .receive(on: DispatchQueue.main)

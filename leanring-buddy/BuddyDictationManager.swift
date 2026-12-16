@@ -515,6 +515,36 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         )
     }
 
+    /// Debug only (UserDefaults "debugHooks"): an audio file stands in for the microphone, fed at
+    /// real-time pace, so the whole voice path can be tried without speaking. Called when it ends.
+    var debugAudioFileURL: URL?
+    var onDebugAudioFinished: (() -> Void)?
+
+    private func feedDebugAudio(from url: URL) {
+        Thread.detachNewThread { [weak self] in
+            do {
+                let file = try AVAudioFile(forReading: url)
+                let format = file.processingFormat
+                let chunk = AVAudioFrameCount(format.sampleRate / 10)
+                let started = Date()
+                var fed = 0.0
+                while file.framePosition < file.length {
+                    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { break }
+                    try file.read(into: buffer, frameCount: chunk)
+                    if buffer.frameLength == 0 { break }
+                    self?.activeTranscriptionSession?.appendAudioBuffer(buffer)
+                    fed += Double(buffer.frameLength) / format.sampleRate
+                    let ahead = fed - Date().timeIntervalSince(started)
+                    if ahead > 0 { Thread.sleep(forTimeInterval: ahead) }
+                }
+            } catch {
+                print("❌ debug audio: \(error)")
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            DispatchQueue.main.async { self?.onDebugAudioFinished?() }
+        }
+    }
+
     private func startRecognitionSession() async throws {
         activeTranscriptionSession?.cancel()
         activeTranscriptionSession = nil
@@ -553,6 +583,11 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         )
 
         self.activeTranscriptionSession = activeTranscriptionSession
+        if let url = debugAudioFileURL {
+            print("🎙️ BuddyDictationManager: debug audio from \(url.path)")
+            feedDebugAudio(from: url)
+            return
+        }
         print("🎙️ BuddyDictationManager: provider ready, starting audio engine")
 
         let inputNode = audioEngine.inputNode
@@ -579,10 +614,15 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             )
         } else {
             print("❌ Buddy dictation error (\(transcriptionProvider.displayName)): \(error)")
-            lastErrorMessage = userFacingErrorMessage(
-                from: error,
-                fallback: "couldn't transcribe that. try again."
-            )
+            let nsError = error as NSError
+            if nsError.domain == "kAFAssistantErrorDomain" && nsError.code == 1110 {
+                // Nothing was said: not worth a message.
+                cancelCurrentDictation(preserveDraftText: false)
+                return
+            }
+            lastErrorMessage = nsError.domain == "kLSRErrorDomain" && nsError.code == 201
+                ? "I can't hear you: turn on Dictation in System Settings › Keyboard."
+                : userFacingErrorMessage(from: error, fallback: "couldn't transcribe that. try again.")
             cancelCurrentDictation(preserveDraftText: false)
         }
     }

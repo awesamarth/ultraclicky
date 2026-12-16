@@ -47,6 +47,11 @@ final class JevdriveEngine: ObservableObject {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
         process.arguments = ["-lic", "exec \(Self.command)"]
+        // Tells the engine's model what it is running in (it answers questions about itself).
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        var environment = ProcessInfo.processInfo.environment
+        environment["JEVDRIVE_VOICE_HOST"] = "Clicky \(version), an open-source fork of Farza's Clicky (github.com/farzaa/clicky) that lives next to the user's cursor. You hear the user through Apple Speech on this Mac; your replies show in a bubble next to the cursor"
+        process.environment = environment
         let input = Pipe(), output = Pipe(), errors = Pipe()
         process.standardInput = input
         process.standardOutput = output

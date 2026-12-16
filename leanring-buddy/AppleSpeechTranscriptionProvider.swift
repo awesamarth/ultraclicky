@@ -67,6 +67,13 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
     private let onError: (Error) -> Void
 
     private var latestRecognizedText = ""
+    /// Text of the segments already finished. After a pause, Apple's recognizer finishes the segment (a
+    /// result with metadata) and starts the next one from empty, so the transcript is these plus the
+    /// current segment.
+    private var textBeforeSegment = ""
+    private var segmentText = ""
+    /// Where the last finished segment ends in the audio (seconds); nil while a segment is open.
+    private var finishedSegmentEnd: TimeInterval?
     private var hasRequestedFinalTranscript = false
     private var hasDeliveredFinalTranscript = false
 
@@ -117,7 +124,25 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         error: Error?
     ) {
         if let result {
-            latestRecognizedText = result.bestTranscription.formattedString
+            if UserDefaults.standard.bool(forKey: "debugHooks") {
+                let segs = result.bestTranscription.segments
+                let first = segs.first.map { String(format: "%.2f+%.2f", $0.timestamp, $0.duration) } ?? "-"
+                let last = segs.last.map { String(format: "%.2f+%.2f", $0.timestamp, $0.duration) } ?? "-"
+                print("🎙️ result final=\(result.isFinal) meta=\(result.speechRecognitionMetadata != nil) segs=\(segs.count) first=\(first) last=\(last) text=\(result.bestTranscription.formattedString)")
+            }
+            let segments = result.bestTranscription.segments
+            // A result after a finished segment starts the next one: a partial (no timestamps yet), or a
+            // finished one that begins where the last one ended (not a repeat of the same segment).
+            if let end = finishedSegmentEnd,
+               result.speechRecognitionMetadata == nil || (segments.first?.timestamp ?? 0) >= end - 0.05 {
+                textBeforeSegment = Self.join(textBeforeSegment, segmentText)
+                finishedSegmentEnd = nil
+            }
+            segmentText = result.bestTranscription.formattedString
+            if result.speechRecognitionMetadata != nil, let last = segments.last {
+                finishedSegmentEnd = last.timestamp + last.duration
+            }
+            latestRecognizedText = Self.join(textBeforeSegment, segmentText)
             onTranscriptUpdate(latestRecognizedText)
 
             if result.isFinal {
@@ -133,6 +158,10 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         } else {
             onError(error)
         }
+    }
+
+    private static func join(_ a: String, _ b: String) -> String {
+        a.isEmpty ? b : b.isEmpty ? a : a + " " + b
     }
 
     private func deliverFinalTranscriptIfNeeded(_ transcriptText: String) {
