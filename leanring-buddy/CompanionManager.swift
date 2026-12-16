@@ -150,12 +150,9 @@ final class CompanionManager: ObservableObject {
         claudeAPI.model = model
     }
 
-    /// User preference for whether the Clicky cursor should be shown.
-    /// When toggled off, the overlay is hidden and push-to-talk is disabled.
-    /// Persisted to UserDefaults so the choice survives app restarts.
-    @Published var isClickyCursorEnabled: Bool = UserDefaults.standard.object(forKey: "isClickyCursorEnabled") == nil
-        ? true
-        : UserDefaults.standard.bool(forKey: "isClickyCursorEnabled")
+    /// "Always show Clicky". Off (default): the cursor appears while you talk or it works,
+    /// then fades. Persisted to UserDefaults.
+    @Published var isClickyCursorEnabled: Bool = UserDefaults.standard.bool(forKey: "isClickyCursorEnabled")
 
     func setClickyCursorEnabled(_ enabled: Bool) {
         isClickyCursorEnabled = enabled
@@ -831,7 +828,8 @@ final class CompanionManager: ObservableObject {
         transientHideTask?.cancel()
         transientHideTask = Task {
             // Wait for speech and agent work to finish
-            while speechSynthesizer.isSpeaking || agentIsWorking || agentHop != nil {
+            while speechSynthesizer.isSpeaking || agentIsWorking || agentHop != nil || awaitingAgent
+                    || !agentSayText.isEmpty || buddyDictationManager.isRecordingFromKeyboardShortcut {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
             }
@@ -930,6 +928,7 @@ final class CompanionManager: ObservableObject {
             guard (event["utterance"] as? Int) == listeningUtterance else { return }
             awaitingAgent = false
             if !agentIsWorking && voiceState == .processing { voiceState = .idle }
+            scheduleTransientHideIfNeeded()
         case "idle", "cancelled":
             agentIsWorking = false
             if type == "cancelled" { awaitingAgent = false }
@@ -974,6 +973,7 @@ final class CompanionManager: ObservableObject {
                 guard !Task.isCancelled else { return }
             }
             self.agentSayText = ""
+            self.scheduleTransientHideIfNeeded()
         }
     }
 
