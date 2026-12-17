@@ -56,11 +56,11 @@ final class Microphones: ObservableObject {
         return devices.first(where: \.builtIn) ?? devices.first(where: { !$0.bluetooth }) ?? systemDefault
     }
 
-    /// One line on what Automatic does, when it matters ("WH-1000XM6 is Bluetooth, so Clicky listens to ...").
+    /// One line on what Automatic does, when it matters ("WH-1000XM6 is Bluetooth, so ultraclicky listens to ...").
     var automaticNote: String? {
         guard choice.isEmpty, let systemDefault, systemDefault.bluetooth,
               let used = resolved, used.id != systemDefault.id else { return nil }
-        return "\(systemDefault.name) is Bluetooth, so Clicky listens to \(used.name) and your headphones keep full-quality audio."
+        return "\(systemDefault.name) is Bluetooth, so ultraclicky listens to \(used.name) and your headphones keep full-quality audio."
     }
 
     static func label(_ device: Device) -> String {

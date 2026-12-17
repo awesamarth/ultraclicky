@@ -22,13 +22,13 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
         self.onBuffer = onBuffer
         super.init()
         guard let device = deviceUID.flatMap(AVCaptureDevice.init(uniqueID:)) ?? AVCaptureDevice.default(for: .audio) else {
-            throw NSError(domain: "Clicky", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone is available."])
+            throw NSError(domain: "ultraclicky", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone is available."])
         }
         let input = try AVCaptureDeviceInput(device: device)
         session.beginConfiguration()
         guard session.canAddInput(input), session.canAddOutput(output) else {
             session.commitConfiguration()
-            throw NSError(domain: "Clicky", code: 2, userInfo: [NSLocalizedDescriptionKey: "Couldn't use \(device.localizedName)."])
+            throw NSError(domain: "ultraclicky", code: 2, userInfo: [NSLocalizedDescriptionKey: "Couldn't use \(device.localizedName)."])
         }
         session.addInput(input)
         // 16 kHz mono float: what speech recognition wants, and small.

@@ -1,6 +1,6 @@
-# Clicky that clicks
+# ultraclicky
 
-A fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Shift+Control and say what you want done. It starts while you're still talking:
+Clicky that clicks: a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Shift+Control and say what you want done. It starts while you're still talking:
 
 > "open chrome … go to youtube … and search for funny cat videos"
 
@@ -20,7 +20,7 @@ The open-source Clicky can point at things. This fork does the clicking, with [j
 3. Check it from a terminal: `jevdrive voice --say "open calculator and multiply twelve by thirty four"`.
 4. Open `leanring-buddy.xcodeproj` in Xcode and run, or `scripts/install-local.sh` (builds into `~/Applications`, signed with a local certificate named "Clicky Local Signing" so macOS keeps its permissions across rebuilds). Allow the microphone, accessibility and speech recognition when asked. Speech recognition is Apple's, on your Mac: Dictation must be on (System Settings › Keyboard).
 
-The push-to-talk shortcut can be changed in the panel. Logs: `~/Library/Logs/Clicky.log` (the app) and `~/.jevdrive/voice.log` (every message to and from jevdrive).
+The push-to-talk shortcut can be changed in the panel. Logs: `~/Library/Logs/ultraclicky.log` (the app) and `~/.jevdrive/voice.log` (every message to and from jevdrive).
 
 The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no local port). If `jevdrive` isn't on your login shell's PATH, set the command with `defaults write com.yourcompany.leanring-buddy jevdriveCommand "/path/to/jevdrive voice"`.
 
@@ -31,7 +31,7 @@ The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no loc
 - Replies show in a bubble next to the cursor (spoken with the Mac's voice if you turn that on). The model knows what it is: which model, which app, what it can see.
 - No Cloudflare Worker, no ElevenLabs, no analytics, no email form, no auto-update feed, no login item.
 - Only the microphone and accessibility permissions (no screen recording).
-- Bluetooth headphones keep full-quality audio: if the system input is a Bluetooth headset, Clicky listens with the Mac's microphone instead (a headset mic switches the headphones to call audio). Any microphone can be picked in the panel.
+- Bluetooth headphones keep full-quality audio: if the system input is a Bluetooth headset, ultraclicky listens with the Mac's microphone instead (a headset mic switches the headphones to call audio). Any microphone can be picked in the panel.
 
 MIT, like Clicky. Thanks, Farza.
 

@@ -34,8 +34,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var sparkleUpdaterController: SPUStandardUpdaterController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Launched from Finder, print() goes nowhere: keep a log at ~/Library/Logs/Clicky.log.
-        let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Clicky.log")
+        // Launched from Finder, print() goes nowhere: keep a log at ~/Library/Logs/ultraclicky.log.
+        let logPath = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/ultraclicky.log")
         freopen(logPath, "a", stdout)
         freopen(logPath, "a", stderr)
         setvbuf(stdout, nil, _IOLBF, 0)

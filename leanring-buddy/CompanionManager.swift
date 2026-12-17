@@ -150,7 +150,7 @@ final class CompanionManager: ObservableObject {
         claudeAPI.model = model
     }
 
-    /// "Always show Clicky". Off (default): the cursor appears while you talk or it works,
+    /// "Always show ultraclicky". Off (default): the cursor appears while you talk or it works,
     /// then fades. Persisted to UserDefaults.
     @Published var isClickyCursorEnabled: Bool = UserDefaults.standard.bool(forKey: "isClickyCursorEnabled")
 
@@ -818,7 +818,7 @@ final class CompanionManager: ObservableObject {
         }
     }
 
-    /// If the cursor is in transient mode (user toggled "Show Clicky" off),
+    /// If the cursor is in transient mode (user toggled "Always show ultraclicky" off),
     /// waits for TTS playback and any pointing animation to finish, then
     /// fades out the overlay after a 1-second pause. Cancelled automatically
     /// if the user starts another push-to-talk interaction.
