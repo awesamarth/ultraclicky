@@ -108,7 +108,13 @@ final class JevdriveEngine: ObservableObject {
     // MARK: - Speech in
 
     func begin() { send(["type": "begin"]) }
-    func partial(_ text: String) { send(["type": "partial", "text": text]) }
+    /// `marks`: the speech engine reports pauses itself; `pause`: it just heard one.
+    func partial(_ text: String, pause: Bool = false, marks: Bool = false) {
+        var message: [String: Any] = ["type": "partial", "text": text]
+        if marks { message["marks"] = true }
+        if pause { message["pause"] = true }
+        send(message)
+    }
     func final(_ text: String?) {
         var message: [String: Any] = ["type": "final"]
         if let text { message["text"] = text }

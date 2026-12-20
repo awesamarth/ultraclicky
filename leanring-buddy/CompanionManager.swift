@@ -197,6 +197,8 @@ final class CompanionManager: ObservableObject {
         bindVoiceStateObservation()
         bindAudioPowerLevel()
         bindShortcutTransitions()
+        // A speech engine that hears pauses itself (Hex): jevdrive plans at each one.
+        buddyDictationManager.onPause = { [weak self] text in self?.engine.partial(text, pause: true, marks: true) }
         // No intro video in this fork: the cursor shows as soon as permissions are in.
         hasCompletedOnboarding = true
         engine.onEvent = { [weak self] event in self?.handleEngineEvent(event) }
@@ -608,7 +610,8 @@ final class CompanionManager: ObservableObject {
                     currentDraftText: "",
                     updateDraftText: { [weak self] partialTranscript in
                         // Live words go to jevdrive as they come: it starts work while you talk.
-                        self?.engine.partial(partialTranscript)
+                        guard let self else { return }
+                        self.engine.partial(partialTranscript, marks: self.buddyDictationManager.transcriptionMarksPauses)
                     },
                     submitDraftText: { [weak self] finalTranscript in
                         self?.lastTranscript = finalTranscript

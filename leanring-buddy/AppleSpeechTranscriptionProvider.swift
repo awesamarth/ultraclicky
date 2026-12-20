@@ -35,6 +35,7 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
 
         return try AppleSpeechTranscriptionSession(
             speechRecognizer: speechRecognizer,
+            keyterms: keyterms,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
             onError: onError
@@ -79,6 +80,7 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
 
     init(
         speechRecognizer: SFSpeechRecognizer,
+        keyterms: [String],
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -93,7 +95,8 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         recognitionRequest.shouldReportPartialResults = true
         recognitionRequest.taskHint = .dictation
         // Bias recognition toward browser vocabulary without rewriting what the user said.
-        recognitionRequest.contextualStrings = ["same tab", "current tab", "new tab", "address bar", "search field"]
+        // and toward names the user is likely to say (apps, Desktop files, ...).
+        recognitionRequest.contextualStrings = Array((["same tab", "current tab", "new tab", "address bar", "search field"] + keyterms).prefix(SpeechNameHints.limit))
         recognitionRequest.addsPunctuation = true
 
         if speechRecognizer.supportsOnDeviceRecognition {

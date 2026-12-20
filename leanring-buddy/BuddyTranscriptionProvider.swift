@@ -10,6 +10,8 @@ import Foundation
 
 protocol BuddyStreamingTranscriptionSession: AnyObject {
     var finalTranscriptFallbackDelaySeconds: TimeInterval { get }
+    /// The engine reports pauses itself (onPause); jevdrive then plans at each one.
+    var marksPauses: Bool { get }
     func appendAudioBuffer(_ audioBuffer: AVAudioPCMBuffer)
     func requestFinalTranscript()
     func cancel()
@@ -27,6 +29,33 @@ protocol BuddyTranscriptionProvider {
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
     ) async throws -> any BuddyStreamingTranscriptionSession
+
+    /// With `onPause`: called with the transcript so far when the engine hears the user pause (key held).
+    func startStreamingSession(
+        keyterms: [String],
+        onTranscriptUpdate: @escaping (String) -> Void,
+        onPause: @escaping (String) -> Void,
+        onFinalTranscriptReady: @escaping (String) -> Void,
+        onError: @escaping (Error) -> Void
+    ) async throws -> any BuddyStreamingTranscriptionSession
+}
+
+extension BuddyStreamingTranscriptionSession {
+    var marksPauses: Bool { false }
+}
+
+extension BuddyTranscriptionProvider {
+    /// Engines that don't report pauses: jevdrive notices them when the text stops changing.
+    func startStreamingSession(
+        keyterms: [String],
+        onTranscriptUpdate: @escaping (String) -> Void,
+        onPause: @escaping (String) -> Void,
+        onFinalTranscriptReady: @escaping (String) -> Void,
+        onError: @escaping (Error) -> Void
+    ) async throws -> any BuddyStreamingTranscriptionSession {
+        try await startStreamingSession(keyterms: keyterms, onTranscriptUpdate: onTranscriptUpdate,
+                                        onFinalTranscriptReady: onFinalTranscriptReady, onError: onError)
+    }
 }
 
 enum BuddyTranscriptionProviderFactory {
@@ -34,6 +63,7 @@ enum BuddyTranscriptionProviderFactory {
         case assemblyAI = "assemblyai"
         case openAI = "openai"
         case appleSpeech = "apple"
+        case hex = "hex"
     }
 
     static func makeDefaultProvider() -> any BuddyTranscriptionProvider {
@@ -43,13 +73,19 @@ enum BuddyTranscriptionProviderFactory {
     }
 
     private static func resolveProvider() -> any BuddyTranscriptionProvider {
-        let preferredProviderRawValue = AppBundleConfiguration
-            .stringValue(forKey: "VoiceTranscriptionProvider")?
+        // The user's choice (`defaults write <bundle id> VoiceTranscriptionProvider <name>`), else the app's.
+        let preferredProviderRawValue = (UserDefaults.standard.string(forKey: "VoiceTranscriptionProvider")
+            ?? AppBundleConfiguration.stringValue(forKey: "VoiceTranscriptionProvider"))?
             .lowercased()
         let preferredProvider = preferredProviderRawValue.flatMap(PreferredProvider.init(rawValue:))
 
         let assemblyAIProvider = AssemblyAIStreamingTranscriptionProvider()
         let openAIProvider = OpenAIAudioTranscriptionProvider()
+
+        if preferredProvider == .hex {
+            // Checked again at each hold: Apple Speech is used while Hex isn't running.
+            return HexTranscriptionProvider()
+        }
 
         if preferredProvider == .appleSpeech {
             return AppleSpeechTranscriptionProvider()

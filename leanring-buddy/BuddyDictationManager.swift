@@ -280,6 +280,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private var finalizeFallbackWorkItem: DispatchWorkItem?
     private var pendingStartRequestIdentifier = UUID()
     private var contextualKeyterms: [String] = []
+    /// The speech engine heard the user pause, key still held (only engines that report pauses).
+    var onPause: ((String) -> Void)?
+    /// The current session's engine reports pauses itself.
+    private(set) var transcriptionMarksPauses = false
     private var lastRecordedAudioPowerSampleDate = Date.distantPast
     private var activePermissionRequestTask: Task<Bool, Never>?
     /// Timestamp of the last completed permission request, used to debounce
@@ -562,6 +566,13 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                     }
                 }
             },
+            onPause: { [weak self] transcriptText in
+                Task { @MainActor in
+                    guard let self, !self.hasFinishedCurrentDictationSession, !self.isFinalizingTranscript else { return }
+                    self.latestRecognizedText = transcriptText
+                    self.onPause?(transcriptText)
+                }
+            },
             onFinalTranscriptReady: { [weak self] transcriptText in
                 Task { @MainActor in
                     guard let self else { return }
@@ -582,6 +593,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         )
 
         self.activeTranscriptionSession = activeTranscriptionSession
+        transcriptionMarksPauses = activeTranscriptionSession.marksPauses
         if let url = debugAudioFileURL {
             print("🎙️ BuddyDictationManager: debug audio from \(url.path)")
             feedDebugAudio(from: url)
@@ -700,19 +712,9 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     }
 
     private func buildTranscriptionKeyterms() -> [String] {
-        let baseKeyterms = [
-            "makesomething",
-            "Learning Buddy",
-            "Codex",
-            "Claude",
-            "Anthropic",
-            "OpenAI",
-            "SwiftUI",
-            "Xcode",
-            "Vercel",
-            "Next.js",
-            "localhost"
-        ]
+        // Names the user is likely to say, so speech hears them right ("AFTERIMAGE", "jevdrive", "DaVinci
+        // Resolve" were misheard without them; Dec 20 A/B: 44/48 -> 48/48 names, no slower).
+        let baseKeyterms = ["ultraclicky", "jevdrive", "Clicky"] + SpeechNameHints.desktopNames() + SpeechNameHints.appNames
 
         let combinedKeyterms = baseKeyterms + contextualKeyterms
         var uniqueNormalizedKeyterms = Set<String>()
