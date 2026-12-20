@@ -1,112 +1,69 @@
-# Clicky - Agent Instructions
+# ultraclicky - Agent Instructions
 
 <!-- This is the single source of truth for all AI coding agents. CLAUDE.md is a symlink to this file. -->
 <!-- AGENTS.md spec: https://github.com/agentsmd/agents.md — supported by Claude Code, Cursor, Copilot, Gemini CLI, and others. -->
 
-## Overview
-
-macOS menu bar companion app. Lives entirely in the macOS status bar (no dock icon, no main window). Clicking the menu bar icon opens a custom floating panel with companion voice controls. Uses push-to-talk (ctrl+option) to capture voice input, transcribes it via AssemblyAI streaming, and sends the transcript + a screenshot of the user's screen to Claude. Claude responds with text (streamed via SSE) and voice (ElevenLabs TTS). A blue cursor overlay can fly to and point at UI elements Claude references on any connected monitor.
-
-All API keys live on a Cloudflare Worker proxy — nothing sensitive ships in the app.
+A fork of Farza's Clicky (MIT) that does things on the Mac while you talk. Menu bar app (no dock icon, no
+main window): hold the push-to-talk shortcut and speak; the blue cursor follows the work, and replies show
+in a bubble and can be spoken.
 
 ## Architecture
 
-- **App Type**: Menu bar-only (`LSUIElement=true`), no dock icon or main window
-- **Framework**: SwiftUI (macOS native) with AppKit bridging for menu bar panel and cursor overlay
-- **Pattern**: MVVM with `@StateObject` / `@Published` state management
-- **AI Chat**: Claude (Sonnet 4.6 default, Opus 4.6 optional) via Cloudflare Worker proxy with SSE streaming
-- **Speech-to-Text**: AssemblyAI real-time streaming (`u3-rt-pro` model) via websocket, with OpenAI and Apple Speech as fallbacks
-- **Text-to-Speech**: ElevenLabs (`eleven_flash_v2_5` model) via Cloudflare Worker proxy
-- **Screen Capture**: ScreenCaptureKit (macOS 14.2+), multi-monitor support
-- **Voice Input**: Push-to-talk via `AVAudioEngine` + pluggable transcription-provider layer. System-wide keyboard shortcut via listen-only CGEvent tap.
-- **Element Pointing**: Claude embeds `[POINT:x,y:label:screenN]` tags in responses. The overlay parses these, maps coordinates to the correct monitor, and animates the blue cursor along a bezier arc to the target.
-- **Concurrency**: `@MainActor` isolation, async/await throughout
-- **Analytics**: PostHog via `ClickyAnalytics.swift`
-
-### API Proxy (Cloudflare Worker)
-
-The app never calls external APIs directly. All requests go through a Cloudflare Worker (`worker/src/index.ts`) that holds the real API keys as secrets.
-
-| Route | Upstream | Purpose |
-|-------|----------|---------|
-| `POST /chat` | `api.anthropic.com/v1/messages` | Claude vision + streaming chat |
-| `POST /tts` | `api.elevenlabs.io/v1/text-to-speech/{voiceId}` | ElevenLabs TTS audio |
-| `POST /transcribe-token` | `streaming.assemblyai.com/v3/token` | Fetches a short-lived (480s) AssemblyAI websocket token |
-
-Worker secrets: `ANTHROPIC_API_KEY`, `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`
-Worker vars: `ELEVENLABS_VOICE_ID`
-
-### Key Architecture Decisions
-
-**Menu Bar Panel Pattern**: The companion panel uses `NSStatusItem` for the menu bar icon and a custom borderless `NSPanel` for the floating control panel. This gives full control over appearance (dark, rounded corners, custom shadow) and avoids the standard macOS menu/popover chrome. The panel is non-activating so it doesn't steal focus. A global event monitor auto-dismisses it on outside clicks.
-
-**Cursor Overlay**: A full-screen transparent `NSPanel` hosts the blue cursor companion. It's non-activating, joins all Spaces, and never steals focus. The cursor position, response text, waveform, and pointing animations all render in this overlay via SwiftUI through `NSHostingView`.
-
-**Global Push-To-Talk Shortcut**: Background push-to-talk uses a listen-only `CGEvent` tap instead of an AppKit global monitor so modifier-based shortcuts like `ctrl + option` are detected more reliably while the app is running in the background.
-
-**Shared URLSession for AssemblyAI**: A single long-lived `URLSession` is shared across all AssemblyAI streaming sessions (owned by the provider, not the session). Creating and invalidating a URLSession per session corrupts the OS connection pool and causes "Socket is not connected" errors after a few rapid reconnections.
-
-**Transient Cursor Mode**: When "Show Clicky" is off, pressing the hotkey fades in the cursor overlay for the duration of the interaction (recording → response → TTS → optional pointing), then fades it out automatically after 1 second of inactivity.
+- **Engine: jevdrive voice.** `JevdriveEngine.swift` starts `jevdrive voice` as a child process and talks
+  to it over stdin/stdout, one JSON object per line (protocol: jevdrive's `docs/voice.md`). The app sends
+  `begin`, `partial`, `final`, `text`, `cancel`; jevdrive plans commands with a model of the user's choice
+  and runs them (Jev picks clicks, Cua Driver performs them), and sends back events the app shows
+  (`command`, `point`, `step`, `say`, `idle`, ...). The app itself calls no AI API.
+- **Speech to text** (`BuddyTranscriptionProvider.swift`): Apple Speech by default
+  (`AppleSpeechTranscriptionProvider.swift`, on-device, with name hints from `SpeechNameHints.swift`).
+  Options, chosen with `defaults write com.yourcompany.leanring-buddy VoiceTranscriptionProvider <name>`:
+  `hex` (Hex's local transcription streams; it reports pauses itself, which jevdrive plans at), `openai`
+  (needs `OpenAIAPIKey` in Info.plist). A choice that can't work falls back to Apple Speech.
+- **Microphone**: `MicrophoneCapture.swift` records the chosen input with AVCaptureSession (16 kHz mono
+  float), so Bluetooth headphones keep full-quality output.
+- **Replies out loud**: the system voice (`speakReplies` setting).
+- **Menu bar panel**: `NSStatusItem` + a custom borderless non-activating `NSPanel` (`MenuBarPanelManager`,
+  `CompanionPanelView`): permissions, shortcut, microphone, speak replies, cursor visibility.
+- **Cursor overlay**: a full-screen transparent non-activating `NSPanel` on all Spaces (`OverlayWindow`)
+  draws the cursor, waveform, reply bubble and pointing animations.
+- **Push-to-talk**: a listen-only `CGEvent` tap (`GlobalPushToTalkShortcutMonitor`); double Escape stops
+  work.
+- **Transient cursor**: with "Always show ultraclicky" off, the cursor shows while you talk or work runs,
+  then fades.
+- No analytics, no accounts, no keys in the app.
 
 ## Key Files
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `leanring_buddyApp.swift` | ~89 | Menu bar app entry point. Uses `@NSApplicationDelegateAdaptor` with `CompanionAppDelegate` which creates `MenuBarPanelManager` and starts `CompanionManager`. No main window — the app lives entirely in the status bar. |
-| `CompanionManager.swift` | ~1026 | Central state machine. Owns dictation, shortcut monitoring, screen capture, Claude API, ElevenLabs TTS, and overlay management. Tracks voice state (idle/listening/processing/responding), conversation history, model selection, and cursor visibility. Coordinates the full push-to-talk → screenshot → Claude → TTS → pointing pipeline. |
-| `MenuBarPanelManager.swift` | ~243 | NSStatusItem + custom NSPanel lifecycle. Creates the menu bar icon, manages the floating companion panel (show/hide/position), installs click-outside-to-dismiss monitor. |
-| `CompanionPanelView.swift` | ~761 | SwiftUI panel content for the menu bar dropdown. Shows companion status, push-to-talk instructions, model picker (Sonnet/Opus), permissions UI, DM feedback button, and quit button. Dark aesthetic using `DS` design system. |
-| `OverlayWindow.swift` | ~881 | Full-screen transparent overlay hosting the blue cursor, response text, waveform, and spinner. Handles cursor animation, element pointing with bezier arcs, multi-monitor coordinate mapping, and fade-out transitions. |
-| `CompanionResponseOverlay.swift` | ~217 | SwiftUI view for the response text bubble and waveform displayed next to the cursor in the overlay. |
-| `CompanionScreenCaptureUtility.swift` | ~132 | Multi-monitor screenshot capture using ScreenCaptureKit. Returns labeled image data for each connected display. |
-| `BuddyDictationManager.swift` | ~866 | Push-to-talk voice pipeline. Handles microphone capture via `AVAudioEngine`, provider-aware permission checks, keyboard/button dictation sessions, transcript finalization, shortcut parsing, contextual keyterms, and live audio-level reporting for waveform feedback. |
-| `BuddyTranscriptionProvider.swift` | ~100 | Protocol surface and provider factory for voice transcription backends. Resolves provider based on `VoiceTranscriptionProvider` in Info.plist — AssemblyAI, OpenAI, or Apple Speech. |
-| `AssemblyAIStreamingTranscriptionProvider.swift` | ~478 | Streaming transcription provider. Fetches temp tokens from the Cloudflare Worker, opens an AssemblyAI v3 websocket, streams PCM16 audio, tracks turn-based transcripts, and delivers finalized text on key-up. Shares a single URLSession across all sessions. |
-| `OpenAIAudioTranscriptionProvider.swift` | ~317 | Upload-based transcription provider. Buffers push-to-talk audio locally, uploads as WAV on release, returns finalized transcript. |
-| `AppleSpeechTranscriptionProvider.swift` | ~147 | Local fallback transcription provider backed by Apple's Speech framework. |
-| `BuddyAudioConversionSupport.swift` | ~108 | Audio conversion helpers. Converts live mic buffers to PCM16 mono audio and builds WAV payloads for upload-based providers. |
-| `GlobalPushToTalkShortcutMonitor.swift` | ~132 | System-wide push-to-talk monitor. Owns the listen-only `CGEvent` tap and publishes press/release transitions. |
-| `ClaudeAPI.swift` | ~291 | Claude vision API client with streaming (SSE) and non-streaming modes. TLS warmup optimization, image MIME detection, conversation history support. |
-| `OpenAIAPI.swift` | ~142 | OpenAI GPT vision API client. |
-| `ElevenLabsTTSClient.swift` | ~81 | ElevenLabs TTS client. Sends text to the Worker proxy, plays back audio via `AVAudioPlayer`. Exposes `isPlaying` for transient cursor scheduling. |
-| `ElementLocationDetector.swift` | ~335 | Detects UI element locations in screenshots for cursor pointing. |
-| `DesignSystem.swift` | ~880 | Design system tokens — colors, corner radii, shared styles. All UI references `DS.Colors`, `DS.CornerRadius`, etc. |
-| `ClickyAnalytics.swift` | ~121 | PostHog analytics integration for usage tracking. |
-| `WindowPositionManager.swift` | ~262 | Window placement logic, Screen Recording permission flow, and accessibility permission helpers. |
-| `AppBundleConfiguration.swift` | ~28 | Runtime configuration reader for keys stored in the app bundle Info.plist. |
-| `worker/src/index.ts` | ~142 | Cloudflare Worker proxy. Three routes: `/chat` (Claude), `/tts` (ElevenLabs), `/transcribe-token` (AssemblyAI temp token). |
+| `CompanionManager.swift` | ~900 | Central state: permissions, push-to-talk, dictation, the jevdrive engine and its events, overlay, replies |
+| `OverlayWindow.swift` | ~960 | Cursor overlay, bubble, waveform, pointing animation, onboarding |
+| `BuddyDictationManager.swift` | ~920 | Push-to-talk recording and transcription sessions, keyterms, debug audio hook |
+| `CompanionPanelView.swift` | ~780 | Menu bar panel UI |
+| `DesignSystem.swift` | ~880 | Colors, fonts, shared UI pieces |
+| `JevdriveEngine.swift` | ~170 | The `jevdrive voice` child process and its line protocol |
+| `BuddyTranscriptionProvider.swift` | ~90 | Speech engine protocol and choice |
+| `AppleSpeechTranscriptionProvider.swift` | ~180 | Apple Speech (SFSpeechRecognizer, on-device) |
+| `HexTranscriptionProvider.swift` | ~250 | Hex local streams (optional) |
+| `OpenAIAudioTranscriptionProvider.swift`, `OpenAIAPI.swift` | ~320, ~140 | OpenAI transcription (optional, needs a key) |
+| `SpeechNameHints.swift` | ~50 | App and Desktop names given to speech recognition |
+| `MicrophoneCapture.swift`, `Microphones.swift` | ~60, ~130 | Recording and microphone choice |
+| `MenuBarPanelManager.swift` | ~240 | Status item and panel window |
+| `GlobalPushToTalkShortcutMonitor.swift` | ~150 | Push-to-talk event tap |
+| `CompanionResponseOverlay.swift`, `WindowPositionManager.swift` | ~220, ~260 | Reply bubble and window placement |
+| `leanring_buddyApp.swift` | ~90 | App entry point |
 
 ## Build & Run
 
 ```bash
-# Open in Xcode
-open leanring-buddy.xcodeproj
-
-# Select the leanring-buddy scheme, set signing team, Cmd+R to build and run
-
-# Known non-blocking warnings: Swift 6 concurrency warnings,
-# deprecated onChange warning in OverlayWindow.swift. Do NOT attempt to fix these.
+./scripts/install-local.sh   # builds, installs ~/Applications/ultraclicky.app, signs it with the local
+                             # "Clicky Local Signing" certificate (keeps permissions across rebuilds)
 ```
 
-**Do NOT run `xcodebuild` from the terminal** — it invalidates TCC (Transparency, Consent, and Control) permissions and the app will need to re-request screen recording, accessibility, etc.
+The bundle id is `com.yourcompany.leanring-buddy`. Logs: `~/Library/Logs/ultraclicky.log`; the engine's
+messages: `~/.jevdrive/voice.log`.
 
-## Cloudflare Worker
-
-```bash
-cd worker
-npm install
-
-# Add secrets
-npx wrangler secret put ANTHROPIC_API_KEY
-npx wrangler secret put ASSEMBLYAI_API_KEY
-npx wrangler secret put ELEVENLABS_API_KEY
-
-# Deploy
-npx wrangler deploy
-
-# Local dev (create worker/.dev.vars with your keys)
-npx wrangler dev
-```
+Known non-blocking warnings: Swift 6 concurrency warnings, deprecated onChange in OverlayWindow.swift.
 
 ## Code Style & Conventions
 
@@ -142,8 +99,8 @@ IMPORTANT: Follow these naming rules strictly. Clarity is the top priority.
 - Do not add features, refactor code, or make "improvements" beyond what was asked
 - Do not add docstrings, comments, or type annotations to code you did not change
 - Do not try to fix the known non-blocking warnings (Swift 6 concurrency, deprecated onChange)
+- Build with `scripts/install-local.sh` (an ad-hoc signed build loses the app's permissions)
 - Do not rename the project directory or scheme (the "leanring" typo is intentional/legacy)
-- Do not run `xcodebuild` from the terminal — it invalidates TCC permissions
 
 ## Git Workflow
 

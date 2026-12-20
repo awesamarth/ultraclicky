@@ -60,7 +60,6 @@ extension BuddyTranscriptionProvider {
 
 enum BuddyTranscriptionProviderFactory {
     private enum PreferredProvider: String {
-        case assemblyAI = "assemblyai"
         case openAI = "openai"
         case appleSpeech = "apple"
         case hex = "hex"
@@ -72,65 +71,23 @@ enum BuddyTranscriptionProviderFactory {
         return provider
     }
 
+    /// Apple Speech unless the user chose another (`defaults write <bundle id> VoiceTranscriptionProvider
+    /// hex|openai`); a choice that can't work here falls back to Apple Speech.
     private static func resolveProvider() -> any BuddyTranscriptionProvider {
-        // The user's choice (`defaults write <bundle id> VoiceTranscriptionProvider <name>`), else the app's.
         let preferredProviderRawValue = (UserDefaults.standard.string(forKey: "VoiceTranscriptionProvider")
             ?? AppBundleConfiguration.stringValue(forKey: "VoiceTranscriptionProvider"))?
             .lowercased()
-        let preferredProvider = preferredProviderRawValue.flatMap(PreferredProvider.init(rawValue:))
-
-        let assemblyAIProvider = AssemblyAIStreamingTranscriptionProvider()
-        let openAIProvider = OpenAIAudioTranscriptionProvider()
-
-        if preferredProvider == .hex {
+        switch preferredProviderRawValue.flatMap(PreferredProvider.init(rawValue:)) {
+        case .hex:
             // Checked again at each hold: Apple Speech is used while Hex isn't running.
             return HexTranscriptionProvider()
-        }
-
-        if preferredProvider == .appleSpeech {
+        case .openAI:
+            let openAIProvider = OpenAIAudioTranscriptionProvider()
+            if openAIProvider.isConfigured { return openAIProvider }
+            print("⚠️ Transcription: OpenAI chosen but not configured; using Apple Speech")
+            return AppleSpeechTranscriptionProvider()
+        case .appleSpeech, nil:
             return AppleSpeechTranscriptionProvider()
         }
-
-        if preferredProvider == .assemblyAI {
-            if assemblyAIProvider.isConfigured {
-                return assemblyAIProvider
-            }
-
-            print("⚠️ Transcription: AssemblyAI preferred but not configured, falling back")
-
-            if openAIProvider.isConfigured {
-                print("⚠️ Transcription: using OpenAI as fallback")
-                return openAIProvider
-            }
-
-            print("⚠️ Transcription: using Apple Speech as fallback")
-            return AppleSpeechTranscriptionProvider()
-        }
-
-        if preferredProvider == .openAI {
-            if openAIProvider.isConfigured {
-                return openAIProvider
-            }
-
-            print("⚠️ Transcription: OpenAI preferred but not configured, falling back")
-
-            if assemblyAIProvider.isConfigured {
-                print("⚠️ Transcription: using AssemblyAI as fallback")
-                return assemblyAIProvider
-            }
-
-            print("⚠️ Transcription: using Apple Speech as fallback")
-            return AppleSpeechTranscriptionProvider()
-        }
-
-        if assemblyAIProvider.isConfigured {
-            return assemblyAIProvider
-        }
-
-        if openAIProvider.isConfigured {
-            return openAIProvider
-        }
-
-        return AppleSpeechTranscriptionProvider()
     }
 }
