@@ -33,7 +33,10 @@ The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no loc
 
 Apple's speech recognition, on your Mac, is the default. It is given your app and Desktop names so it spells them right. Dictation must be on (System Settings › Keyboard).
 
-Optional: `defaults write com.yourcompany.leanring-buddy VoiceTranscriptionProvider hex` uses [Hex](https://github.com/anomalyco/hex)'s local transcription, if Hex is installed and running. Hex reports each pause itself, so plans start right then. Live text needs a streaming model in Hex (Parakeet, Nemotron).
+Optional, chosen with `defaults write com.yourcompany.leanring-buddy VoiceTranscriptionProvider <name>`:
+
+- `hex`: [Hex](https://github.com/anomalyco/hex)'s local transcription, if Hex is installed and running. Hex reports each pause itself, so plans start right then. Live text needs a streaming model in Hex (Parakeet, Nemotron).
+- `openai`: OpenAI's live transcription (`gpt-live-transcribe`) in the cloud. Your voice streams to OpenAI while you hold the shortcut and the text comes back as you talk; billed per minute to your OpenAI account. Put your API key in `~/.config/openai/api-key`.
 
 A choice that can't work falls back to Apple's. `defaults delete com.yourcompany.leanring-buddy VoiceTranscriptionProvider` goes back to the default.
 
