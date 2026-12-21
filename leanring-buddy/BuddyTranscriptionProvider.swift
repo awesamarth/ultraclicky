@@ -60,7 +60,6 @@ extension BuddyTranscriptionProvider {
 
 enum BuddyTranscriptionProviderFactory {
     private enum PreferredProvider: String {
-        case openAI = "openai"
         case appleSpeech = "apple"
         case hex = "hex"
     }
@@ -72,7 +71,7 @@ enum BuddyTranscriptionProviderFactory {
     }
 
     /// Apple Speech unless the user chose another (`defaults write <bundle id> VoiceTranscriptionProvider
-    /// hex|openai`); a choice that can't work here falls back to Apple Speech.
+    /// hex`); a choice that can't work here falls back to Apple Speech.
     private static func resolveProvider() -> any BuddyTranscriptionProvider {
         let preferredProviderRawValue = (UserDefaults.standard.string(forKey: "VoiceTranscriptionProvider")
             ?? AppBundleConfiguration.stringValue(forKey: "VoiceTranscriptionProvider"))?
@@ -81,11 +80,6 @@ enum BuddyTranscriptionProviderFactory {
         case .hex:
             // Checked again at each hold: Apple Speech is used while Hex isn't running.
             return HexTranscriptionProvider()
-        case .openAI:
-            let openAIProvider = OpenAIAudioTranscriptionProvider()
-            if openAIProvider.isConfigured { return openAIProvider }
-            print("⚠️ Transcription: OpenAI chosen but not configured; using Apple Speech")
-            return AppleSpeechTranscriptionProvider()
         case .appleSpeech, nil:
             return AppleSpeechTranscriptionProvider()
         }
