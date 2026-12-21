@@ -1,12 +1,12 @@
 # ultraclicky
 
-Clicky that clicks: a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Hold Shift+Control and say what you want done. It starts while you're still talking:
+ultraclicky does things on your Mac while you talk. Hold Shift+Control and say what you want done. It starts before you finish:
 
 > "open chrome … go to youtube … and search for funny cat videos"
 
 Each step runs as soon as you finish saying it: when you pause or move on to the next one, not when you let go. The blue cursor flies to every button it presses.
 
-The open-source Clicky can point at things. This fork does the clicking, with [jevdrive](https://github.com/awesamarth/jevdrive):
+It's a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Clicky points at things on your screen; ultraclicky clicks and types in them, with [jevdrive](https://github.com/awesamarth/jevdrive):
 
 - **Any model.** Your speech goes to a model of your choice that turns it into steps as you talk: your ChatGPT plan (Sign in with ChatGPT, the default), an OpenAI or Anthropic key, OpenRouter, or any OpenAI-compatible server (Gemini, Groq, a local model).
 - **Fast clicks.** Each click is picked by TypeSafe's Jev (about 0.3 s) from the app's accessibility tree, and done by Poltergeist, jevdrive's build of [Cua Driver](https://github.com/trycua/cua).
