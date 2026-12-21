@@ -6,7 +6,7 @@ ultraclicky does things on your Mac while you talk. Hold Shift+Control and say w
 
 Each step runs as soon as you finish saying it: when you pause or move on to the next one, not when you let go. The blue cursor flies to every button it presses.
 
-It works like OpenAI's Skydive, except you pick the model: your ChatGPT plan, an API key, or a model running on your Mac.
+It works like OpenAI's Skydive, except you pick the model: your ChatGPT plan, or a key from OpenAI, Anthropic, OpenRouter and others.
 
 It's a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.com/FarzaTV). Clicky points at things on your screen; ultraclicky clicks and types in them, with [jevdrive](https://github.com/awesamarth/jevdrive):
 
