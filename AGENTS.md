@@ -63,6 +63,9 @@ in a bubble and can be spoken.
 ## Build & Run
 
 ```bash
+./scripts/release.sh 1.0.0   # Release build -> dist/ultraclicky-macos-arm64.zip (+ .sha256), signed with the
+                             # release certificate; publish both on a GitHub release
+./scripts/install.sh         # what users run (curl | sh): latest release, checks SHA-256 + certificate
 ./scripts/install-local.sh   # builds, installs ~/Applications/ultraclicky.app, signs it with the local
                              # "ultraclicky (awesamarth)" certificate (keeps permissions across rebuilds)
 ```

@@ -21,7 +21,7 @@ extension Notification.Name {
 /// Custom NSPanel subclass that can become the key window even with
 /// .nonactivatingPanel style, allowing text fields to receive focus.
 /// Tells the panel when the SwiftUI content wants a different size.
-private final class PanelHostingView<Content: View>: NSHostingView<Content> {
+private final class PanelHostingView: NSHostingView<AnyView> {
     var onContentSizeChange: (() -> Void)?
     private var lastFittingHeight: CGFloat = 0
 
@@ -178,7 +178,7 @@ final class MenuBarPanelManager: NSObject {
         let companionPanelView = CompanionPanelView(companionManager: companionManager)
             .frame(width: panelWidth)
 
-        let hostingView = PanelHostingView(rootView: companionPanelView)
+        let hostingView = PanelHostingView(rootView: AnyView(companionPanelView))
         // Rows appear and disappear (a model list loading, a key field): keep the panel wrapped around them.
         hostingView.onContentSizeChange = { [weak self] in
             guard let self, let panel = self.panel, panel.isVisible else { return }

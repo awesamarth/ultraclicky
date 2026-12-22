@@ -21,9 +21,16 @@ It's a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.c
 Apple Silicon Mac.
 
 1. Install jevdrive: `bun add -g jevdrive && jevdrive setup`. Setup installs the driver and walks you through its permissions (see the [jevdrive README](https://github.com/awesamarth/jevdrive)).
-2. Pick the model in ultraclicky's panel (step 4): your ChatGPT plan (Sign in with ChatGPT), or an OpenAI, Anthropic or OpenRouter key, or your own server (Ollama, LM Studio, Groq, ...). The model list comes from the provider itself, and keys are saved in your Mac's Keychain. The same works from a terminal: `jevdrive voice login`, `jevdrive voice key openrouter`, `jevdrive voice use openrouter <model>` ([details](https://github.com/awesamarth/jevdrive/blob/main/docs/voice.md)).
-3. Check it from a terminal: `jevdrive voice --say "open calculator and multiply twelve by thirty four"`.
-4. Build and install the app: `scripts/install-local.sh`. It builds into `~/Applications` and signs with the certificate "ultraclicky (awesamarth)" from your keychain (or `ULTRACLICKY_SIGN_IDENTITY`), so macOS keeps the app's permissions across rebuilds. Allow the microphone, accessibility and speech recognition when asked.
+2. Install ultraclicky:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/awesamarth/ultraclicky/main/scripts/install.sh | sh
+   ```
+
+   It downloads the latest release, checks its checksum and signature, installs it in `~/Applications` and opens it. Run it again to update; macOS keeps the app's permissions across updates. Allow the microphone and accessibility when asked (and speech recognition, for Apple's).
+3. Pick your model in ultraclicky's menu bar panel: your ChatGPT plan (Sign in with ChatGPT), or an OpenAI, Anthropic or OpenRouter key, or your own server (Ollama, LM Studio, Groq, ...). The list comes from the provider itself, and keys are saved in your Mac's Keychain. The same works from a terminal: `jevdrive voice login`, `jevdrive voice key openrouter`, `jevdrive voice use openrouter <model>` ([details](https://github.com/awesamarth/jevdrive/blob/main/docs/voice.md)).
+
+To build it yourself instead: `scripts/install-local.sh` builds into `~/Applications`, signed with a certificate from your keychain (`ULTRACLICKY_SIGN_IDENTITY`; one fixed certificate keeps the app's permissions across rebuilds). `scripts/release.sh <version>` makes the release zip.
 
 The push-to-talk shortcut, the microphone, the model and the speech engine can be changed in the panel, and replies can be spoken with the Mac's voice. Logs: `~/Library/Logs/ultraclicky.log` (the app) and `~/.jevdrive/voice.log` (every message to and from jevdrive).
 

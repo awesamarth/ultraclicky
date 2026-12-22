@@ -4,13 +4,11 @@
 <dict>
 	<key>LSUIElement</key>
 	<true/>
-	<key>VoiceTranscriptionProvider</key>
-	<string>apple</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ultraclicky uses your microphone so you can talk to it</string>
-	<key>NSScreenCaptureUsageDescription</key>
-	<string>ultraclicky needs screen recording access to see your screen and help you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>ultraclicky uses speech recognition to transcribe your voice when you talk to it</string>
+	<key>VoiceTranscriptionProvider</key>
+	<string>apple</string>
 </dict>
 </plist>
