@@ -84,7 +84,7 @@ enum BuddyTranscriptionProviderFactory {
         case .openAI:
             let openAIProvider = OpenAITranscriptionProvider()
             if openAIProvider.isConfigured { return openAIProvider }
-            print("⚠️ Transcription: OpenAI chosen but \(OpenAITranscriptionProvider.apiKeyFileURL.path) has no key; using Apple Speech")
+            print("⚠️ Transcription: OpenAI chosen but no OpenAI key is saved; using Apple Speech")
             return AppleSpeechTranscriptionProvider()
         case .appleSpeech, nil:
             return AppleSpeechTranscriptionProvider()

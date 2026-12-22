@@ -63,6 +63,20 @@ final class CompanionManager: ObservableObject {
         }
     }
     let engine = JevdriveEngine()
+    /// The model picker's state (jevdrive holds the settings).
+    lazy var brainSettings = BrainSettings(sendToEngine: { [weak self] message in self?.engine.sendSettingsMessage(message) })
+
+    /// Speech to text: "apple" (default), "hex" or "openai". Takes effect at the next hold.
+    @Published var speechEngineChoice: String = UserDefaults.standard.string(forKey: "VoiceTranscriptionProvider")?.lowercased() ?? "apple" {
+        didSet {
+            if speechEngineChoice == "apple" {
+                UserDefaults.standard.removeObject(forKey: "VoiceTranscriptionProvider")
+            } else {
+                UserDefaults.standard.set(speechEngineChoice, forKey: "VoiceTranscriptionProvider")
+            }
+            buddyDictationManager.reloadTranscriptionProvider()
+        }
+    }
     @Published private(set) var engineState: JevdriveEngine.State = .stopped
     private var engineStateCancellable: AnyCancellable?
     private let speechSynthesizer = AVSpeechSynthesizer()
@@ -383,7 +397,7 @@ final class CompanionManager: ObservableObject {
 
     private var doubleEscapeCancellable: AnyCancellable?
 
-    /// Debug only (`defaults write com.yourcompany.leanring-buddy debugHooks -bool YES`): another process
+    /// Debug only (`defaults write com.awesamarth.ultraclicky debugHooks -bool YES`): another process
     /// posts the distributed notification "clicky.debug.speak" with an audio file path; Clicky behaves as if
     /// the user held push-to-talk and said it.
     private func bindDebugHooks() {
@@ -559,6 +573,8 @@ final class CompanionManager: ObservableObject {
 
     private func handleEngineEvent(_ event: [String: Any]) {
         guard let type = event["type"] as? String else { return }
+        if type == "ready" { brainSettings.engineBecameReady() }
+        if brainSettings.handleEngineEvent(event) { return }
         switch type {
         case "listening":
             listeningUtterance = event["utterance"] as? Int

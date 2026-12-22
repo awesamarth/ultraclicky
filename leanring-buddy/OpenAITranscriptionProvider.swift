@@ -5,8 +5,8 @@
 //  Optional cloud transcription through OpenAI's Realtime transcription (model gpt-live-transcribe,
 //  platform.openai.com/docs/guides/realtime-transcription). While the key is held, the microphone audio
 //  streams over a WebSocket and the text comes back as it is heard, so jevdrive acts while the user talks.
-//  It's billed per minute to the user's own OpenAI account. The key is read from ~/.config/openai/api-key
-//  (the file jevdrive's docs use for an OpenAI planner key); it is never stored in the app.
+//  It's billed per minute to the user's own OpenAI account. The key is the OpenAI key saved in the panel's
+//  model picker (jevdrive keeps it in the macOS Keychain), else ~/.config/openai/api-key; never in the app.
 //  This model doesn't report pauses, so jevdrive notices them when the text stops changing, as with
 //  Apple Speech.
 //  Choose it with: defaults write <bundle id> VoiceTranscriptionProvider openai
@@ -25,12 +25,30 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
     var isConfigured: Bool { Self.readAPIKey() != nil }
 
     var unavailableExplanation: String? {
-        isConfigured ? nil : "OpenAI transcription needs your API key in \(Self.apiKeyFileURL.path)."
+        isConfigured ? nil : "OpenAI transcription needs your OpenAI API key: save it under Provider › OpenAI API key."
     }
 
     static func readAPIKey() -> String? {
+        if let keychainKey = readKeychainKey() { return keychainKey }
         guard let contents = try? String(contentsOf: apiKeyFileURL, encoding: .utf8) else { return nil }
         let apiKey = contents.trimmingCharacters(in: .whitespacesAndNewlines)
+        return apiKey.isEmpty ? nil : apiKey
+    }
+
+    /// jevdrive saves keys with /usr/bin/security (service "jevdrive"); reading them the same way asks
+    /// for nothing, since that tool created them.
+    private static func readKeychainKey() -> String? {
+        let securityProcess = Process()
+        securityProcess.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        securityProcess.arguments = ["find-generic-password", "-s", "jevdrive", "-a", "openai", "-w"]
+        let outputPipe = Pipe()
+        securityProcess.standardOutput = outputPipe
+        securityProcess.standardError = FileHandle.nullDevice
+        do { try securityProcess.run() } catch { return nil }
+        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
+        securityProcess.waitUntilExit()
+        guard securityProcess.terminationStatus == 0 else { return nil }
+        let apiKey = String(decoding: outputData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return apiKey.isEmpty ? nil : apiKey
     }
 

@@ -267,7 +267,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         return AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
     }
 
-    private let transcriptionProvider: any BuddyTranscriptionProvider
+    private var transcriptionProvider: any BuddyTranscriptionProvider
     /// Open only while recording, so nothing holds the microphone between them.
     private var microphoneCapture: MicrophoneCapture?
     private var activeTranscriptionSession: (any BuddyStreamingTranscriptionSession)?
@@ -295,6 +295,14 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         self.transcriptionProvider = transcriptionProvider
         self.transcriptionProviderDisplayName = transcriptionProvider.displayName
         super.init()
+    }
+
+    /// The speech engine chosen in the panel (UserDefaults "VoiceTranscriptionProvider"), used from the
+    /// next hold; a hold in progress keeps its engine.
+    func reloadTranscriptionProvider() {
+        let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider()
+        transcriptionProvider = provider
+        transcriptionProviderDisplayName = provider.displayName
     }
 
     func updateContextualKeyterms(_ contextualKeyterms: [String]) {

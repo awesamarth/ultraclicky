@@ -16,10 +16,15 @@ in a bubble and can be spoken.
   (`command`, `point`, `step`, `say`, `idle`, ...). The app itself calls no AI API.
 - **Speech to text** (`BuddyTranscriptionProvider.swift`): Apple Speech by default
   (`AppleSpeechTranscriptionProvider.swift`, on-device, with name hints from `SpeechNameHints.swift`).
-  Options, chosen with `defaults write com.yourcompany.leanring-buddy VoiceTranscriptionProvider <name>`:
+  Options, chosen with `defaults write com.awesamarth.ultraclicky VoiceTranscriptionProvider <name>`:
   `hex` (Hex's local transcription streams; it reports pauses itself, which jevdrive plans at), `openai`
-  (OpenAI Realtime transcription, `gpt-live-transcribe`, live text over a WebSocket; the user's key in
-  `~/.config/openai/api-key`). A choice that can't work falls back to Apple Speech.
+  (OpenAI Realtime transcription, `gpt-live-transcribe`, live text over a WebSocket; the OpenAI key jevdrive
+  saved in the Keychain, else `~/.config/openai/api-key`). Chosen in the panel (Speech). A choice that
+  can't work falls back to Apple Speech.
+- **Model picker** (`BrainSettings.swift`, `ModelSettingsView.swift`): provider (ChatGPT plan, OpenAI /
+  Anthropic / OpenRouter key, your server) and model, from the provider's own list. jevdrive owns these
+  settings and the keys (Keychain); the app asks over the same stdin/stdout (`brain_get`, `models`,
+  `brain_set`, `key_set`, `login`).
 - **Microphone**: `MicrophoneCapture.swift` records the chosen input with AVCaptureSession (16 kHz mono
   float), so Bluetooth headphones keep full-quality output.
 - **Replies out loud**: the system voice (`speakReplies` setting).
@@ -46,7 +51,8 @@ in a bubble and can be spoken.
 | `BuddyTranscriptionProvider.swift` | ~90 | Speech engine protocol and choice |
 | `AppleSpeechTranscriptionProvider.swift` | ~180 | Apple Speech (SFSpeechRecognizer, on-device) |
 | `HexTranscriptionProvider.swift` | ~250 | Hex local streams (optional) |
-| `OpenAITranscriptionProvider.swift` | ~290 | OpenAI Realtime transcription (optional, the user's key) |
+| `OpenAITranscriptionProvider.swift` | ~310 | OpenAI Realtime transcription (optional, the user's key) |
+| `BrainSettings.swift`, `ModelSettingsView.swift` | ~210, ~280 | Model picker: state and panel rows (also the Speech row) |
 | `SpeechNameHints.swift` | ~50 | App and Desktop names given to speech recognition |
 | `MicrophoneCapture.swift`, `Microphones.swift` | ~60, ~130 | Recording and microphone choice |
 | `MenuBarPanelManager.swift` | ~240 | Status item and panel window |
@@ -58,10 +64,10 @@ in a bubble and can be spoken.
 
 ```bash
 ./scripts/install-local.sh   # builds, installs ~/Applications/ultraclicky.app, signs it with the local
-                             # "Clicky Local Signing" certificate (keeps permissions across rebuilds)
+                             # "ultraclicky (awesamarth)" certificate (keeps permissions across rebuilds)
 ```
 
-The bundle id is `com.yourcompany.leanring-buddy`. Logs: `~/Library/Logs/ultraclicky.log`; the engine's
+The bundle id is `com.awesamarth.ultraclicky`. Logs: `~/Library/Logs/ultraclicky.log`; the engine's
 messages: `~/.jevdrive/voice.log`.
 
 Known non-blocking warnings: Swift 6 concurrency warnings, deprecated onChange in OverlayWindow.swift.

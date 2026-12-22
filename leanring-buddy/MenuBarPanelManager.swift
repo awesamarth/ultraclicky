@@ -20,6 +20,29 @@ extension Notification.Name {
 
 /// Custom NSPanel subclass that can become the key window even with
 /// .nonactivatingPanel style, allowing text fields to receive focus.
+/// Tells the panel when the SwiftUI content wants a different size.
+private final class PanelHostingView<Content: View>: NSHostingView<Content> {
+    var onContentSizeChange: (() -> Void)?
+    private var lastFittingHeight: CGFloat = 0
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        DispatchQueue.main.async { [weak self] in self?.reportIfHeightChanged() }
+    }
+
+    override func layout() {
+        super.layout()
+        DispatchQueue.main.async { [weak self] in self?.reportIfHeightChanged() }
+    }
+
+    private func reportIfHeightChanged() {
+        let fittingHeight = fittingSize.height
+        guard abs(fittingHeight - lastFittingHeight) > 0.5 else { return }
+        lastFittingHeight = fittingHeight
+        onContentSizeChange?()
+    }
+}
+
 private class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -46,6 +69,14 @@ final class MenuBarPanelManager: NSObject {
             queue: .main
         ) { [weak self] _ in
             self?.hidePanel()
+        }
+
+        // Debug only (UserDefaults "debugHooks"): another process opens the panel with the distributed
+        // notification "clicky.debug.panel" (to check the panel without clicking the menu bar).
+        if UserDefaults.standard.bool(forKey: "debugHooks") {
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name("clicky.debug.panel"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.showPanel() }
+            }
         }
     }
 
@@ -147,7 +178,12 @@ final class MenuBarPanelManager: NSObject {
         let companionPanelView = CompanionPanelView(companionManager: companionManager)
             .frame(width: panelWidth)
 
-        let hostingView = NSHostingView(rootView: companionPanelView)
+        let hostingView = PanelHostingView(rootView: companionPanelView)
+        // Rows appear and disappear (a model list loading, a key field): keep the panel wrapped around them.
+        hostingView.onContentSizeChange = { [weak self] in
+            guard let self, let panel = self.panel, panel.isVisible else { return }
+            self.positionPanelBelowStatusItem()
+        }
         hostingView.frame = NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = .clear
