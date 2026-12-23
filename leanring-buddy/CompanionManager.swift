@@ -60,7 +60,58 @@ final class CompanionManager: ObservableObject {
         didSet {
             UserDefaults.standard.set(speakReplies, forKey: "speakReplies")
             if !speakReplies { speechSynthesizer.stopSpeaking(at: .immediate) }
+            sendSetting("speakReplies", speakReplies)
         }
+    }
+
+    // MARK: - Settings file (~/.ultraclicky/settings.json)
+    //
+    // jevdrive owns the file: it can also change by hand or by voice ("make your text bigger"), and jevdrive
+    // sends every change here. UserDefaults keeps the last values, so the app starts with them before the
+    // engine is up.
+
+    /// Size of the text next to the cursor, in points.
+    @Published private(set) var cursorTextSize: Double = UserDefaults.standard.object(forKey: "cursorTextSize") as? Double ?? 12
+    @Published var pushToTalkShortcut: BuddyPushToTalkShortcut.ShortcutOption = BuddyPushToTalkShortcut.currentShortcutOption {
+        didSet {
+            UserDefaults.standard.set(pushToTalkShortcut.rawValue, forKey: "pushToTalkShortcut")
+            sendSetting("shortcut", pushToTalkShortcut.rawValue)
+        }
+    }
+    /// Applying what the file says: nothing is sent back.
+    private var isApplyingSettingsFile = false
+
+    private func sendSetting(_ name: String, _ value: Any) {
+        guard !isApplyingSettingsFile else { return }
+        engine.sendSettingsMessage(["type": "settings_set", "settings": [name: value]])
+    }
+
+    private func applySettingsFile(_ settings: [String: Any]) {
+        // Once: choices made in the panel before the file existed move into it.
+        if !UserDefaults.standard.bool(forKey: "settingsMovedToFile") {
+            UserDefaults.standard.set(true, forKey: "settingsMovedToFile")
+            engine.sendSettingsMessage(["type": "settings_set", "settings": [
+                "speech": speechEngineChoice, "speakReplies": speakReplies,
+                "alwaysShow": isClickyCursorEnabled, "shortcut": pushToTalkShortcut.rawValue
+            ] as [String: Any]])
+            return
+        }
+        isApplyingSettingsFile = true
+        defer { isApplyingSettingsFile = false }
+        if let value = settings["speakReplies"] as? Bool, value != speakReplies { speakReplies = value }
+        if let value = settings["speech"] as? String, value != speechEngineChoice { speechEngineChoice = value }
+        if let value = settings["alwaysShow"] as? Bool, value != isClickyCursorEnabled { setClickyCursorEnabled(value) }
+        if let value = (settings["shortcut"] as? String).flatMap(BuddyPushToTalkShortcut.ShortcutOption.init(rawValue:)),
+           value != pushToTalkShortcut { pushToTalkShortcut = value }
+        if let value = (settings["textSize"] as? NSNumber)?.doubleValue, value != cursorTextSize {
+            cursorTextSize = value
+            UserDefaults.standard.set(value, forKey: "cursorTextSize")
+        }
+    }
+
+    /// Opens SYSTEM.md ("prompt") or settings.json ("settings") in the text editor; a save applies at once.
+    func editSettingsFile(_ file: String) {
+        engine.sendSettingsMessage(["type": "edit_file", "file": file])
     }
     let engine = JevdriveEngine()
     /// The model picker's state (jevdrive holds the settings).
@@ -75,6 +126,7 @@ final class CompanionManager: ObservableObject {
                 UserDefaults.standard.set(speechEngineChoice, forKey: "VoiceTranscriptionProvider")
             }
             buddyDictationManager.reloadTranscriptionProvider()
+            sendSetting("speech", speechEngineChoice)
         }
     }
     @Published private(set) var engineState: JevdriveEngine.State = .stopped
@@ -129,6 +181,7 @@ final class CompanionManager: ObservableObject {
     func setClickyCursorEnabled(_ enabled: Bool) {
         isClickyCursorEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "isClickyCursorEnabled")
+        sendSetting("alwaysShow", enabled)
         transientHideTask?.cancel()
         transientHideTask = nil
 
@@ -516,6 +569,8 @@ final class CompanionManager: ObservableObject {
         if type == "ready" { brainSettings.engineBecameReady() }
         if brainSettings.handleEngineEvent(event) { return }
         switch type {
+        case "settings":
+            if let settings = event["settings"] as? [String: Any] { applySettingsFile(settings) }
         case "listening":
             listeningUtterance = event["utterance"] as? Int
         case "heard":
@@ -643,6 +698,7 @@ final class CompanionManager: ObservableObject {
         case "task": return command["goal"] as? String ?? "working"
         case "keys": return "pressing \(command["keys"] as? String ?? "keys")"
         case "say": return command["text"] as? String ?? ""
+        case "self": return "changing my settings"
         case "stop": return "stopping"
         default: return ""
         }

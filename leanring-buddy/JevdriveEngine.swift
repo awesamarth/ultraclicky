@@ -41,15 +41,6 @@ final class JevdriveEngine: ObservableObject {
         UserDefaults.standard.string(forKey: "jevdriveCommand") ?? "jevdrive voice"
     }
 
-    /// How the user is heard, for the engine's model (the choice in the panel when the engine started).
-    private static var speechEngineDescription: String {
-        switch UserDefaults.standard.string(forKey: "VoiceTranscriptionProvider")?.lowercased() {
-        case "hex": return "Hex's speech recognition on this Mac"
-        case "openai": return "OpenAI's live transcription"
-        default: return "Apple's speech recognition on this Mac"
-        }
-    }
-
     func start() {
         guard process == nil else { return }
         stoppedOnPurpose = false
@@ -61,7 +52,7 @@ final class JevdriveEngine: ObservableObject {
         // Tells the engine's model what it is running in (it answers questions about itself).
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         var environment = ProcessInfo.processInfo.environment
-        environment["JEVDRIVE_VOICE_HOST"] = "ultraclicky \(version), an open-source fork of Farza's Clicky (github.com/farzaa/clicky) that lives next to the user's cursor. You hear the user through \(Self.speechEngineDescription); your replies show in a bubble next to the cursor"
+        environment["JEVDRIVE_VOICE_HOST"] = "ultraclicky \(version), an open-source fork of Farza's Clicky (github.com/farzaa/clicky) that lives next to the user's cursor; your replies show in a bubble next to the cursor"
         process.environment = environment
         let input = Pipe(), output = Pipe(), errors = Pipe()
         process.standardInput = input
@@ -131,7 +122,7 @@ final class JevdriveEngine: ObservableObject {
     }
     func typed(_ text: String) { send(["type": "text", "text": text]) }
     func cancel() { send(["type": "cancel"]) }
-    /// Settings messages (BrainSettings): brain_get, models, brain_set, key_set, login.
+    /// Settings messages (BrainSettings): brain_get, models, brain_set, key_set, login, settings_set, edit_file.
     func sendSettingsMessage(_ message: [String: Any]) { send(message) }
 
     private func send(_ message: [String: Any]) {

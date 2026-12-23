@@ -154,6 +154,7 @@ final class BrainSettings: ObservableObject {
     private func applyBrainState(_ event: [String: Any]) {
         let previousSavedKeys = kindsWithSavedKey
         let previousAccount = chatgptAccount
+        let previousKindInUse = kindInUse
         if let kind = (event["kind"] as? String).flatMap(Kind.init(rawValue:)) { kindInUse = kind }
         modelInUse = event["model"] as? String
         labelInUse = event["label"] as? String ?? ""
@@ -167,6 +168,8 @@ final class BrainSettings: ObservableObject {
             showKind(kindInUse)
             return
         }
+        // Switched by voice or in settings.json: the picker follows.
+        if kindInUse != previousKindInUse && shownKind == previousKindInUse { showKind(kindInUse) }
         // A new key or sign-in: the list that failed without it can load now.
         let newlyKeyed = kindsWithSavedKey.subtracting(previousSavedKeys)
         if newlyKeyed.contains(shownKind) || (shownKind == .chatgpt && chatgptAccount != nil && previousAccount == nil) {

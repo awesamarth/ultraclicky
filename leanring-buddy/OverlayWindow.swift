@@ -194,7 +194,7 @@ struct BlueCursorView: View {
             // Welcome speech bubble (first launch only)
             if isCursorOnThisScreen && showWelcome && !welcomeText.isEmpty {
                 Text(welcomeText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: companionManager.cursorTextSize * 11 / 12, weight: .medium))
                     .foregroundColor(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -223,7 +223,7 @@ struct BlueCursorView: View {
             // Onboarding prompt — "hold <shortcut> and say what to do", streamed after the welcome text
             if isCursorOnThisScreen && companionManager.showOnboardingPrompt && !companionManager.onboardingPromptText.isEmpty {
                 Text(companionManager.onboardingPromptText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: companionManager.cursorTextSize * 11 / 12, weight: .medium))
                     .foregroundColor(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -251,10 +251,10 @@ struct BlueCursorView: View {
             // Agent reply bubble: answers and problems, next to the cursor (wraps to a few lines).
             if buddyIsVisibleOnThisScreen && !companionManager.agentSayText.isEmpty {
                 Text(companionManager.agentSayText)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: companionManager.cursorTextSize, weight: .medium))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.leading)
-                    .frame(maxWidth: 280, alignment: .leading)
+                    .frame(maxWidth: 280 * max(1, companionManager.cursorTextSize / 12), alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -283,7 +283,7 @@ struct BlueCursorView: View {
             // glow that settles, creating a "materializing" effect.
             if buddyNavigationMode == .pointingAtTarget && !navigationBubbleText.isEmpty {
                 Text(navigationBubbleText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: companionManager.cursorTextSize * 11 / 12, weight: .medium))
                     .foregroundColor(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

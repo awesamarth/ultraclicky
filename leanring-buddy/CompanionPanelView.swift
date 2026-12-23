@@ -118,7 +118,7 @@ struct CompanionPanelView: View {
     private var permissionsCopySection: some View {
         if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Hold \(shortcutChoice.displayText) and say what to do.")
+                Text("Hold \(companionManager.pushToTalkShortcut.displayText) and say what to do.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(DS.Colors.textSecondary)
                 Text("It starts while you're still talking. Double-tap Esc to stop.")
@@ -383,7 +383,6 @@ struct CompanionPanelView: View {
 
     @State private var typedRequest: String = ""
     @ObservedObject private var microphones = Microphones.shared
-    @State private var shortcutChoice: BuddyPushToTalkShortcut.ShortcutOption = BuddyPushToTalkShortcut.currentShortcutOption
 
     private var engineStatusLine: (text: String, ok: Bool) {
         switch companionManager.engineState {
@@ -443,16 +442,13 @@ struct CompanionPanelView: View {
                     .font(.system(size: 11))
                     .foregroundColor(DS.Colors.textTertiary)
                 Spacer()
-                Picker("", selection: $shortcutChoice) {
+                Picker("", selection: $companionManager.pushToTalkShortcut) {
                     ForEach(BuddyPushToTalkShortcut.ShortcutOption.allCases, id: \.self) { option in
                         Text(option.displayText).tag(option)
                     }
                 }
                 .labelsHidden()
                 .frame(width: 170)
-                .onChange(of: shortcutChoice) { newValue in
-                    UserDefaults.standard.set(newValue.rawValue, forKey: "pushToTalkShortcut")
-                }
             }
 
             HStack(spacing: 6) {
@@ -484,6 +480,20 @@ struct CompanionPanelView: View {
             }
             .toggleStyle(.switch)
             .controlSize(.mini)
+
+            HStack(spacing: 10) {
+                Text("Or just ask it to change")
+                    .font(.system(size: 11))
+                    .foregroundColor(DS.Colors.textTertiary)
+                Spacer()
+                ForEach([("Edit prompt", "prompt"), ("Edit settings", "settings")], id: \.1) { title, file in
+                    Button(title) { companionManager.editSettingsFile(file) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .pointerCursor()
+                }
+            }
 
             HStack(spacing: 6) {
                 TextField("Or type a request", text: $typedRequest)

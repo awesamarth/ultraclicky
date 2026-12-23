@@ -12,9 +12,10 @@ identity="${ULTRACLICKY_SIGN_IDENTITY:-ultraclicky (awesamarth)}"
 derived="$HOME/Library/Caches/ultraclicky-release"
 dist="dist"
 
+log="$(mktemp -t ultraclicky-build)"
 xcodebuild -project leanring-buddy.xcodeproj -scheme leanring-buddy -configuration Release \
   -derivedDataPath "$derived" -destination 'platform=macOS,arch=arm64' \
-  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build | grep -E 'error:|BUILD'
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build > "$log" 2>&1 || { grep -E ' error: |BUILD' "$log" | cut -c1-300; echo "build failed; full log: $log" >&2; exit 1; }
 
 rm -rf "$dist" && mkdir -p "$dist"
 app="$dist/ultraclicky.app"
