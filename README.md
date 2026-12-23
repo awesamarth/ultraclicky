@@ -36,6 +36,25 @@ The push-to-talk shortcut, the microphone, the model and the speech engine can b
 
 The app starts `jevdrive voice` itself and talks to it over stdin/stdout (no local port). If `jevdrive` isn't on your login shell's PATH, set the command with `defaults write com.awesamarth.ultraclicky jevdriveCommand "/path/to/jevdrive voice"`.
 
+### Change it by asking
+
+ultraclicky can change itself. Hold the shortcut and say:
+
+- "Change your model to Haiku": it looks through the models your accounts have, tries the new one, and keeps the old one if that fails. A model your ChatGPT plan includes is used there, not billed elsewhere.
+- "Make your text bigger", "talk out loud from now on", "wait longer before you act"
+- "Remember that my mail means Gmail", "from now on reply in Hinglish"
+- "Undo that", "go back to your default prompt"
+
+It's all plain files in `~/.ultraclicky`, and a save applies right away (**Edit prompt** and **Edit settings** in the panel open them):
+
+| File | What it does |
+|---|---|
+| `settings.json` | model, effort, speech, text size, spoken replies, shortcut, how long a pause it waits for |
+| `SYSTEM.md` | replaces the prompt that decides how it behaves. While you have one, updates to the built-in prompt don't reach you; delete it to go back. The list of commands it can give is always added. |
+| `APPEND_SYSTEM.md` | added to the prompt: what it should remember and how it should talk |
+
+The call that makes the change gets only your spoken words and these files, never what's on the screen, so a web page can't rewrite its prompt. API keys can only be pasted in the panel.
+
 ### Speech to text
 
 Apple's speech recognition, on your Mac, is the default. It is given your app and Desktop names so it spells them right. Dictation must be on (System Settings › Keyboard).
