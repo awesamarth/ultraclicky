@@ -58,7 +58,7 @@ in a bubble and can be spoken.
 | `MenuBarPanelManager.swift` | ~240 | Status item and panel window |
 | `GlobalPushToTalkShortcutMonitor.swift` | ~150 | Push-to-talk event tap |
 | `CompanionResponseOverlay.swift`, `WindowPositionManager.swift` | ~220, ~260 | Reply bubble and window placement |
-| `leanring_buddyApp.swift` | ~90 | App entry point |
+| `UltraclickyApp.swift` | ~90 | App entry point |
 
 ## Build & Run
 
@@ -110,7 +110,6 @@ IMPORTANT: Follow these naming rules strictly. Clarity is the top priority.
 - Do not add docstrings, comments, or type annotations to code you did not change
 - Do not try to fix the known non-blocking warnings (Swift 6 concurrency, deprecated onChange)
 - Build with `scripts/install-local.sh` (an ad-hoc signed build loses the app's permissions)
-- Do not rename the project directory or scheme (the "leanring" typo is intentional/legacy)
 
 ## Git Workflow
 

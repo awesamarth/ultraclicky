@@ -13,7 +13,7 @@ derived="$HOME/Library/Caches/ultraclicky-release"
 dist="dist"
 
 log="$(mktemp -t ultraclicky-build)"
-xcodebuild -project leanring-buddy.xcodeproj -scheme leanring-buddy -configuration Release \
+xcodebuild -project ultraclicky.xcodeproj -scheme ultraclicky -configuration Release \
   -derivedDataPath "$derived" -destination 'platform=macOS,arch=arm64' \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build > "$log" 2>&1 || { grep -E ' error: |BUILD' "$log" | cut -c1-300; echo "build failed; full log: $log" >&2; exit 1; }
 
@@ -24,7 +24,7 @@ plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Inf
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 plutil -replace UltraclickySourceCommit -string "$(git rev-parse HEAD)" "$app/Contents/Info.plist"
 codesign --force --deep --options runtime --timestamp=none --sign "$identity" \
-  --entitlements leanring-buddy/leanring-buddy.entitlements "$app"
+  --entitlements ultraclicky/ultraclicky.entitlements "$app"
 codesign --verify --deep --strict "$app"
 codesign -dr - "$app" 2>&1 | tail -1
 
