@@ -1,5 +1,8 @@
 # ultraclicky
 
+> *"I am going... TO ULTRACLICK YOU!!!!"*<br>
+> ~ John Ultraclick
+
 ultraclicky does things on your Mac while you talk. Hold Shift+Control and say what you want done. It starts before you finish:
 
 > "open chrome … go to youtube … and search for funny cat videos"
