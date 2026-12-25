@@ -23,7 +23,7 @@ It's a fork of [Clicky](https://github.com/farzaa/clicky) by [Farza](https://x.c
 
 Apple Silicon Mac.
 
-1. Install jevdrive: `bun add -g jevdrive && jevdrive setup`. Setup installs the driver and walks you through its permissions (see the [jevdrive README](https://github.com/awesamarth/jevdrive)).
+1. Install jevdrive: `bun add -g jevdrive && jevdrive setup`. Setup asks for a [TypeSafe](https://typesafe.ai) API key (for Jev), installs the driver and walks you through its permissions (see the [jevdrive README](https://github.com/awesamarth/jevdrive)).
 2. Install ultraclicky:
 
    ```sh
