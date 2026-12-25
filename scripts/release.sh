@@ -20,6 +20,7 @@ xcodebuild -project ultraclicky.xcodeproj -scheme ultraclicky -configuration Rel
 rm -rf "$dist" && mkdir -p "$dist"
 app="$dist/ultraclicky.app"
 ditto "$derived/Build/Products/Release/ultraclicky.app" "$app"
+cp LICENSE "$app/Contents/Resources/LICENSE" # Clicky's MIT license goes with every copy
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 plutil -replace UltraclickySourceCommit -string "$(git rev-parse HEAD)" "$app/Contents/Info.plist"
