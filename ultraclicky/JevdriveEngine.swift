@@ -31,7 +31,6 @@ final class JevdriveEngine: ObservableObject {
     private var stdin: FileHandle?
     private var pending = Data()
     private var restarts = 0
-    private var stoppedOnPurpose = false
     /// The engine's last error line (not trace), to say why it stopped.
     private var lastErrorLine = ""
 
@@ -43,7 +42,7 @@ final class JevdriveEngine: ObservableObject {
 
     func start() {
         guard process == nil else { return }
-        stoppedOnPurpose = false
+        pending = Data() // half a line from an engine that ended
         state = .starting
 
         let process = Process()
@@ -59,10 +58,14 @@ final class JevdriveEngine: ObservableObject {
         process.standardOutput = output
         process.standardError = errors
 
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        output.fileHandleForReading.readabilityHandler = { [weak self, weak process] handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
-            Task { @MainActor in self?.consume(data) }
+            Task { @MainActor in
+                // What a stopped engine still had to say is not the new one's.
+                guard let self, let process, self.process === process else { return }
+                self.consume(data)
+            }
         }
         errors.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
@@ -75,8 +78,7 @@ final class JevdriveEngine: ObservableObject {
             }
         }
         process.terminationHandler = { [weak self] finished in
-            let status = finished.terminationStatus
-            Task { @MainActor in self?.handleExit(status: status) }
+            Task { @MainActor in self?.handleExit(of: finished) }
         }
 
         do {
@@ -91,7 +93,6 @@ final class JevdriveEngine: ObservableObject {
     }
 
     func stop() {
-        stoppedOnPurpose = true
         try? stdin?.close()
         process?.terminate()
         process = nil
@@ -160,10 +161,12 @@ final class JevdriveEngine: ObservableObject {
         }
     }
 
-    private func handleExit(status: Int32) {
+    private func handleExit(of finished: Process) {
+        // Stopped on purpose: after Restart, `process` is already the new engine.
+        guard process === finished else { return }
+        let status = finished.terminationStatus
         process = nil
         stdin = nil
-        guard !stoppedOnPurpose else { return }
         if restarts < 3 {
             restarts += 1
             print("⚠️ jevdrive exited (\(status)); restarting")
